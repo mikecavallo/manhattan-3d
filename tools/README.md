@@ -19,6 +19,8 @@ pip install numpy scipy shapely pyproj requests duckdb osmium rasterio pillow
 | `pack.py`, `ortho.py`, `finish.py` | | the tiles the page loads |
 | `times_square.py` | building walls | position and size of every Times Square screen (`tsq.json`) |
 | `ads.py` | Lorem Picsum (Unsplash license) | photos behind the invented ads |
+| `walls.py` | Poly Haven (CC0) | brick, stone and concrete textures in `data/walls` |
+| `ghosts.py` | building footprints | stops drawing shops whose building no longer exists |
 
 `bld.py` has a short list of hand fixes (`FIXH`, the Vessel) for wrong heights in the city file.
 
@@ -27,3 +29,7 @@ pip install numpy scipy shapely pyproj requests duckdb osmium rasterio pillow
 Edit the `ADS` list at the top of `../times.js`: photo, headline, brand, tagline and colors, one line each. Put a 1024 x 576 JPEG in `../data/ads` and use its file name (without `.jpg`) as the first value. The news tickers are the `NEWS` list below it.
 
 OpenStreetMap data is ODbL: keep the attribution in the page's "About the data" panel.
+
+## Facades
+
+`facade.js` draws every wall in the shader: window recesses, sills, air conditioners, rooms and reflections are traced per pixel, not modeled. Styles are numbered in `pack.py` (0 brick to 11 Vessel). `details.js` places stoops, fire escapes, doors and canopies by building age, class and height. Cornices are built in `worker.js`.

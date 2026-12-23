@@ -2,6 +2,8 @@ import * as THREE from './lib/three.module.js';
 import { U, buildingMaterial, groundMaterial, waterMaterial, skyMaterial, treeMaterial, storeMaterial, propMaterial, marqueeMaterial } from './materials.js';
 import { timesSquare } from './times.js';
 import { makeCrowd } from './people.js';
+import { loadWalls } from './facade.js';
+import { makeDetails } from './details.js';
 
 const $ = id => document.getElementById(id), TS = 512, N = 65;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
@@ -197,6 +199,7 @@ const G = 0x2c3a33, FURN = [
 // subway entrance: railings, stairwell, globes
 const subGeo = merge([[box(1.9, .04, 4.6, 0, .02), 0x17181a], [box(.06, 1.1, 4.6, -.95), G], [box(.06, 1.1, 4.6, .95), G], [box(1.9, 1.1, .06, 0, 0, -2.3), G], [box(1.9, .55, .08, 0, 2.05, 2.25), 0x111214], [box(1.9, .07, .1, 0, 2.52, 2.25), 0xf2f2f2], [box(.07, 2.1, .07, -.92, 0, 2.25), G], [box(.07, 2.1, .07, .92, 0, 2.25), G], [cyl(.05, .06, 2.6, -1.1, 0, 2.3), G], [cyl(.05, .06, 2.6, 1.1, 0, 2.3), G], [sph(.2, -1.1, 2.75, 2.3, 10), 0x2f9a5b, .8], [sph(.2, 1.1, 2.75, 2.3, 10), 0x2f9a5b, .8]]);
 const subPool = pool(subGeo, vcMat, 120);
+const detail = makeDetails({ pool, merge, box, cyl, sph, mat: vcMat, touch, height, forTiles });
 
 /* ---------- storefronts ---------- */
 const AC = 4, AR = touch ? 32 : 64, SLOTS = AC * AR, atlasC = document.createElement('canvas'); atlasC.width = 2048; atlasC.height = AR * 64;
@@ -224,7 +227,7 @@ function drawSlot(i, name, gen) {
 }
 let nearStores = [];
 function refreshStores(px, py, R) {
-  const L = []; forTiles(px, py, R, t => { if (!t.s) return; t.s.forEach((s, i) => { const x = t.x0 + s[2] / 10, y = t.y0 + s[3] / 10, d = Math.hypot(x - px, y - py); if (d < R) L.push([d, s, x, y, t, i]); }); });
+  const L = []; forTiles(px, py, R, t => { if (!t.s) return; t.s.forEach((s, i) => { const x = t.x0 + s[2] / 10, y = t.y0 + s[3] / 10, d = Math.hypot(x - px, y - py); if (d < R && s[5]) L.push([d, s, x, y, t, i]); }); });
   L.sort((a, b) => a[0] - b[0]); L.length = Math.min(L.length, SN); nearStores = L; tick++; let dirty = false, na = 0;
   L.forEach((l, n) => { if (n < SLOTS - 8) { const s = slotOf.get(l[4].k + l[5]); if (s !== undefined) slotTick[s] = tick; } });
   let free = 0, nq = 0; const MQ = [];
@@ -250,7 +253,7 @@ function refreshPools(px, py, low) {
   if (low) forTiles(px, py, Q, t => { const a = t.furn; if (!a) return; for (let i = 0; i < a.length; i += 4) { const k = a[i], x = t.x0 + a[i + 1] / 10, y = t.y0 + a[i + 2] / 10; if (Math.abs(x - px) > Q || Math.abs(y - py) > Q || n[k] >= FURN[k].instanceMatrix.count) continue; eu.set(0, a[i + 3] / 100, 0); qt.setFromEuler(eu); M0.compose(v1.set(x, height(x, y), -y), qt, v2.set(1, 1, 1)); FURN[k].setMatrixAt(n[k]++, M0); } });
   FURN.forEach((f, i) => { f.count = n[i]; f.instanceMatrix.needsUpdate = true; });
   let s = 0; if (low) for (const q of subway) if (q[5] === 0 && Math.abs(q[2] - px) < 400 && Math.abs(q[3] - py) < 400 && s < 120) { eu.set(0, q[4] + Math.PI / 2, 0); qt.setFromEuler(eu); M0.compose(v1.set(q[2], height(q[2], q[3]), -q[3]), qt, v2.set(1, 1, 1)); subPool.setMatrixAt(s++, M0); }
-  subPool.count = s; subPool.instanceMatrix.needsUpdate = true;
+  subPool.count = s; subPool.instanceMatrix.needsUpdate = true; detail(px, py, low);
 }
 
 /* ---------- bridges, viaducts, the High Line ---------- */
@@ -572,6 +575,7 @@ async function start() {
   index = await J('index.json'); roofSet = new Set(index.roofs.map(r => r.join('_')));
   for (const k in index.bytes) { const [a, b] = k.split('_').map(Number); totalB += index.bytes[k]; queue.push({ t: 'block', id: a * 3 + '_' + b * 3, url: new URL('data/b/' + k + '.json', location.href).href, bytes: index.bytes[k], cx: (a + .5) * 3 * TS, cy: (b + .5) * 3 * TS }); }
   blocksAll = queue.length; requestAnimationFrame(frame); pump();
+  loadWalls(touch).catch(e => console.warn('Wall photos did not load: ' + e.message));
   timesSquare(scene, touch, calm).then(t => { tsq = t; crowd.plaza = t.D.q; }).catch(e => console.warn('Times Square screens did not load: ' + e.message));
   let br, big;[streets, roads, subway, labels, br, big] = await Promise.all(['streets.json', 'roads.json', 'subway.json', 'labels.json', 'bridges.json', 'big.json'].map(J)); indexStreets(); buildLabels();
   const w = setInterval(() => { if (blocksDone >= blocksAll) { clearInterval(w); buildBridges(br, big); shadowDirty = true; } }, 200);

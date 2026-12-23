@@ -30,7 +30,7 @@ async function loadBlock(m) {
     const tr = [];
     const keep = b => { for (const a of Object.values(b)) if (a && a.buffer) tr.push(a.buffer); return b; };
     const out = { t: 'tile', k, i, j, h: h.slice(), b: t.b || null, s: t.s || null, v: t.v || null, core: !!(t.b || t.l.road) };
-    if (t.g) out.far = keep(buildings(t, true));
+    if (t.g) { t.mask = streetMask(t); out.far = keep(buildings(t, true)); out.fronts = fronts(t); tr.push(out.fronts.buffer); }
     if (t.c) out.ctx = keep(context(t));
     out.shore = keep(shore(t));
     const w = inner(t); if (w) out.water = keep(w);
@@ -116,22 +116,65 @@ function buildings(t, far) {
         if (big && a < 30 && q.zt < 60) continue;
         if (!q.s) rings = rings.filter((r, i) => !i || Math.abs(area2(r)) > 60).map(r => simplify(r, q.zt > 120 ? .7 : 1.1));
       }
-      for (const R of rings) wall(B, t, R, b);
+      for (const R of rings) wall(B, t, R, b, far, big);
       roof(B, rings, b, q.s);
     }
   }
   return B.done();
 }
 
-function wall(B, t, R, b) {
+// Which walls look onto a street or plaza: sample the paved surface just outside the wall.
+function streetMask(t) {
+  if (!t.l.walk && !t.l.road) return null;
+  const c = new OffscreenCanvas(TS, TS), x = c.getContext('2d', { willReadFrequently: true });
+  for (const n of ['walk', 'road', 'plaza']) { if (!t.l[n]) continue; x.beginPath(); for (const poly of t.l[n]) for (const r of poly) { let a = r[0], b = r[1]; x.moveTo(a / 10, b / 10); for (let i = 2; i < r.length; i += 2) { a += r[i]; b += r[i + 1]; x.lineTo(a / 10, b / 10); } x.closePath(); } x.fill('evenodd'); }
+  const d = x.getImageData(0, 0, TS, TS).data, o = new Uint8Array(TS * TS); for (let i = 0; i < o.length; i++) o[i] = d[i * 4 + 3] > 110 ? 1 : 0; return o;
+}
+function facesStreet(t, a, c, nx, ny) {
+  const m = t.mask; if (!m) return false; let n = 0;
+  for (const s of [.25, .5, .75]) for (const d of [1.6, 3.2, 5, 6.8]) { const x = Math.floor(a[0] + (c[0] - a[0]) * s + nx * d), y = Math.floor(a[1] + (c[1] - a[1]) * s + ny * d); if (m[(y < 0 ? 0 : y > 511 ? 511 : y) * TS + (x < 0 ? 0 : x > 511 ? 511 : x)]) { n++; break; } }
+  return n > 1;
+}
+function fronts(t) { // [building, middle x, y, outward x, y, length, foot, top] per street-facing wall
+  const o = [], g = t.g;
+  for (let b = 0; b < t.b.length; b++) {
+    let p = t.off[b], np = g[p++], px = 0, py = 0;
+    while (np--) {
+      const s = g[p++]; let nr = g[p++]; const zt = s ? 0 : g[p++] / 10;
+      while (nr--) {
+        const n = g[p++], R = []; for (let k = 0; k < n; k++) { px += g[p++]; py += g[p++]; const z = s ? g[p++] / 10 : zt; R.push([px / 20, py / 20, z, g[p++]]); }
+        if (!s) R.forEach((a, i) => { const c = R[(i + 1) % n], dx = c[0] - a[0], dy = c[1] - a[1], L = Math.hypot(dx, dy); if (a[3] !== 0 || L < 4.5) return; const nx = dy / L, ny = -dx / L; if (facesStreet(t, a, c, nx, ny)) o.push(b, (a[0] + c[0]) / 2, (a[1] + c[1]) / 2, nx, ny, L, hAt(t, (a[0] + c[0]) / 2, (a[1] + c[1]) / 2), zt); });
+      }
+    }
+  }
+  return new Float32Array(o);
+}
+
+// Cornice outline: distance out from the wall, height from its top, both in metres.
+const CORN = [[0, -1.02], [.09, -1.0], [.09, -.62], [.17, -.56], [.44, -.27], [.60, -.21], [.62, -.03], [.0, .05]];
+function cornice(B, a, c, nx, ny, L, b, k, e0, e1) {
+  const tx = (c[0] - a[0]) / L, ty = (c[1] - a[1]) / L, n = CORN.length, z = a[2], P = CORN.map(q => [q[0] * k, q[1] * k]);
+  const at = (end, q) => end ? [c[0] + nx * q[0] + tx * e1 * q[0], c[1] + ny * q[0] + ty * e1 * q[0], z + q[1]] : [a[0] + nx * q[0] - tx * e0 * q[0], a[1] + ny * q[0] - ty * e0 * q[0], z + q[1]];
+  for (let i = 0; i + 1 < n; i++) {
+    const q = P[i], r = P[i + 1], du = r[0] - q[0], dv = r[1] - q[1], l = Math.hypot(du, dv) || 1, o = dv / l, w = -du / l, A = at(0, q), C = at(1, q), D = at(1, r), E = at(0, r), v0 = i / (n - 1), v1 = (i + 1) / (n - 1), j = B.v(...A, nx * o, ny * o, w, -10, v0, b);
+    B.v(...C, nx * o, ny * o, w, -10 - L, v0, b); B.v(...D, nx * o, ny * o, w, -10 - L, v1, b); B.v(...E, nx * o, ny * o, w, -10, v1, b); B.i.push(j, j + 1, j + 2, j, j + 2, j + 3);
+  }
+  for (const s of [0, 1]) { const d = s ? 1 : -1, j = B.c; for (const q of P) B.v(...at(s, q), tx * d, ty * d, 0, -10, .1, b); for (let i = 1; i + 1 < n; i++) s ? B.i.push(j, j + i + 1, j + i) : B.i.push(j, j + i, j + i + 1); }
+}
+
+function wall(B, t, R, b, far, big) {
+  const F = R.map((a, i) => { const c = R[(i + 1) % R.length], dx = c[0] - a[0], dy = c[1] - a[1], L = Math.hypot(dx, dy); return a[3] >= 0 && L >= .04 && facesStreet(t, a, c, dy / L, -dx / L); });
+  const r = t.b[b], trim = !far && r[9] < 4 && r[5] > 2 && r[4] < 1945 && r[7] > 85, seed = ((r[0] || b * 7919) * .61803) % 1, ck = (r[9] === 3 ? 1.25 : r[9] === 1 ? .9 : 1) * (.8 + .5 * (seed * 7.7 % 1));
   for (let i = 0; i < R.length; i++) {
     const a = R[i], c = R[(i + 1) % R.length]; if (a[3] < 0) continue;
     const dx = c[0] - a[0], dy = c[1] - a[1], L = Math.hypot(dx, dy); if (L < .04) continue;
     const base0 = a[3] ? a[3] / 10 : hAt(t, a[0], a[1]) - .6, base1 = a[3] ? a[3] / 10 : hAt(t, c[0], c[1]) - .6;
     if (a[2] - base0 < .02 && c[2] - base1 < .02) continue;
     const nx = dy / L, ny = -dx / L;
-    const k = B.v(a[0], a[1], Math.min(base0, a[2]), nx, ny, 0, 0, L, b);
-    B.v(c[0], c[1], Math.min(base1, c[2]), nx, ny, 0, L, L, b); B.v(c[0], c[1], c[2], nx, ny, 0, L, L, b); B.v(a[0], a[1], a[2], nx, ny, 0, 0, L, b);
+    const f = F[i] ? -L : a[3] && !big && t.b[b][9] < 5 ? L + 1e4 : L; // sign and offset tell the shader: street front, lot line, or neither
+    const k = B.v(a[0], a[1], Math.min(base0, a[2]), nx, ny, 0, 0, f, b);
+    B.v(c[0], c[1], Math.min(base1, c[2]), nx, ny, 0, L, f, b); B.v(c[0], c[1], c[2], nx, ny, 0, L, f, b); B.v(a[0], a[1], a[2], nx, ny, 0, 0, f, b);
+    if (trim && F[i] && L > 2.2 && Math.abs(a[2] - r[8] / 10 - r[7] / 10) < 1.6 && Math.abs(a[2] - c[2]) < .1) { const n = R.length, turn = (j, m) => { const u = R[(j + n) % n], v = R[(j + 1 + n) % n], w = R[(m + 1 + n) % n]; return (v[0] - u[0]) * (w[1] - v[1]) - (v[1] - u[1]) * (w[0] - v[0]) > 1 ? 1 : 0; }; cornice(B, a, c, nx, ny, L, b, ck, F[(i - 1 + n) % n] ? turn(i - 1, i) : 0, F[(i + 1) % n] ? turn(i, i + 1) : 0); }
     B.i.push(k, k + 1, k + 2, k, k + 2, k + 3);
   }
 }

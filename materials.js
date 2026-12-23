@@ -1,5 +1,6 @@
 // Shared materials: procedural facades, water, ground, sky.
 import * as THREE from './lib/three.module.js';
+import { FACADE, WALL } from './facade.js';
 
 export const U = {               // uniforms shared by every material
   time: { value: 0 }, night: { value: 0 }, sel: { value: -1 }, selTile: { value: -1 },
@@ -37,98 +38,7 @@ export function propMaterial(o, key) {
   });
 }
 
-const FACADE = `
-float bx(vec2 p,vec2 lo,vec2 hi,vec2 w){vec2 a=smoothstep(lo-w,lo+w,p)-smoothstep(hi-w,hi+w,p);return a.x*a.y;}
-float bar(float p,float lo,float hi,float w){return smoothstep(lo-w,lo+w,p)-smoothstep(hi-w,hi+w,p);}
-void facade(inout vec3 col,inout float rough,inout float metal,inout vec3 emi){
-  float st=vD0.w,e=vD1.x,H=vD1.y,fh=vD1.z,seed=vD1.w,mainH=vD2.w;
-  float y=vWp.y-e,u=vFuv.x,L=vFuv.y;
-  float bay=st<.5?2.5:st<1.5?1.9:st<2.5?2.7:st<3.5?1.9:st<4.5?3.5:st<5.5?1.55:st<6.5?3.3:st<7.5?1.7:st<8.5?4.4:st<9.5?4.2:3.;
-  float nb=max(1.,floor(L/bay+.35));
-  float gf=max(fh,3.7);
-  vec2 c=vec2(u/L*nb,y<gf?y/gf:1.+(y-gf)/fh);
-  vec2 fw=max(fwidth(vec2(u/L*nb,y/fh)),vec2(1e-4));
-  float fade=clamp(1.35-max(fw.x,fw.y)*1.5,0.,1.);
-  vec2 id=floor(c),p=fract(c),w=fw*.7;
-  vec3 base=col;
-  float dist=length(vWp-cameraPosition);
-  // masonry grain close up
-  float close=1.-smoothstep(25.,90.,dist);
-  if((st<2.||st>3.5&&st<4.5||st>7.5&&st<9.5)&&close>0.){
-    vec2 b=vec2(u*4.6,vWp.y*13.);b.x+=.5*mod(floor(b.y),2.);
-    vec2 bf=fract(b),bw=fwidth(vec2(u*4.6,vWp.y*13.));
-    float m=1.-bar(bf.x,.06,.94,bw.x)*bar(bf.y,.13,.9,bw.y);
-    float k=close*clamp(1.2-max(bw.x,bw.y),0.,1.);
-    base*=1.+((h21(floor(b))-.5)*.26-m*.16)*k;
-  }
-  if(st>1.5&&st<2.5&&close>0.){float j=abs(fract(vWp.y/.62)-.5);base*=1.-close*.16*smoothstep(.46,.5,j);}
-  base*=.93+.14*vn(vec2(u*.35+seed*9.,vWp.y*.22));
-  if(st>10.5){float z=abs(fract(u/7.)-.5)*2.,s=fract(y/5.4+z*.5),t=fract(y/5.4-z*.5),f=fwidth(y/5.4)*1.5;float g=bar(s,.22,.78,f)*bar(t,.22,.78,f);base=mix(base,base*.16,g);rough=.38;metal=.5;emi+=vec3(1.,.55,.25)*night*.06*(1.-g);} // Vessel stairs
-  // window opening per style
-  vec2 lo,hi;
-  if(st<.5){lo=vec2(.29,.24);hi=vec2(.71,.80);}
-  else if(st<1.5){lo=vec2(.24,.20);hi=vec2(.76,.82);}
-  else if(st<2.5){lo=vec2(.27,.20);hi=vec2(.73,.82);}
-  else if(st<3.5){lo=vec2(.13,.12);hi=vec2(.87,.86);}
-  else if(st<4.5){lo=vec2(.17,.30);hi=vec2(.83,.80);}
-  else if(st<5.5){lo=vec2(.035,.03);hi=vec2(.965,.97);}
-  else if(st<6.5){lo=vec2(.06,.12);hi=vec2(.94,.97);}
-  else if(st<7.5){lo=vec2(.09,.32);hi=vec2(.91,.88);}
-  else if(st<8.5){lo=vec2(.16,.34);hi=vec2(.84,.80);}
-  else if(st<9.5){lo=vec2(.28,.16);hi=vec2(.72,.84);}
-  else {lo=vec2(.28,.28);hi=vec2(.72,.78);}
-  bool ground=y<gf;
-  if(ground){ if(st<1.5||st>9.5){lo.y=.30;} else if(st>8.5){lo=vec2(.24,.06);hi=vec2(.76,.80);} else {lo=vec2(.08,.10);hi=vec2(.92,.80);} }
-  bool blank=y>mainH+.4&&st<4.5&&H-mainH<14.||st>.5&&st<1.5&&L>10.5||L<1.3||st<.5&&L<1.9||y<-.05||st>10.5;
-  float roofline=H-(vWp.y-e);
-  float win=0.,seen=0.;
-  vec2 q=p;
-  if(!blank){
-    if(st>8.5&&st<9.5){ // arched
-      float hw=(hi.x-lo.x)*.5;win=bx(p,lo,vec2(hi.x,.62),w);vec2 a=(p-vec2(.5,.62))/vec2(hw,.22);win=max(win,(1.-smoothstep(1.-w.y*4.,1.+w.y*4.,length(a)))*step(.62,p.y));
-    } else win=bx(p,lo,hi,w);
-    float area=(hi.x-lo.x)*(hi.y-lo.y);
-    seen=mix(area,win,fade);
-    // sills, lintels, spandrels, slab edges
-    if(st<2.5||st>3.5&&st<4.5){float s=bx(p,vec2(lo.x-.05,lo.y-.075),vec2(hi.x+.05,lo.y),w)+bx(p,vec2(lo.x-.05,hi.y),vec2(hi.x+.05,hi.y+.07),w);vec3 tr=st<.5?mix(base*1.25,vec3(.82,.78,.70),.45):base*1.16;base=mix(base,tr,clamp(s,0.,1.)*fade);}
-    if(st>1.5&&st<2.5){float b=bar(p.x,-.1,.1,w.x)+bar(p.x,.9,1.1,w.x);base*=1.+.07*b*fade;}
-    if(st>2.5&&st<3.5){float b=bar(p.x,-.1,.13,w.x)+bar(p.x,.87,1.1,w.x);base*=1.+(.14*b-.12*bar(p.y,.86,.9,w.y))*fade;}
-    if(st>5.5&&st<6.5)base=mix(base,base*1.12,bar(p.y,-.1,.12,w.y)*fade);
-    if(st>6.5&&st<7.5)base*=1.-.10*bar(p.y,.0,.32,w.y)*fade;
-  }
-  // glass
-  vec2 cid=id+vec2(floor(L*7.),seed*91.);
-  float r=h21(cid),r2=h21(cid+7.7);
-  vec3 gl=st>4.5&&st<6.5?mix(col*.62,vec3(.16,.22,.27),.35):vec3(.085,.105,.125);
-  gl*=.75+.5*r;
-  if(st<4.5||st>6.5){ // sash bars, blinds
-    vec2 g=(p-lo)/(hi-lo);vec2 gw=w/(hi-lo);
-    float sash=st<4.5?bar(g.y,.475,.525,gw.y)+(1.-bx(g,vec2(.05,.035),vec2(.95,.965),gw)):bar(g.x,.48,.52,gw.x);
-    if(st>2.5&&st<3.5)sash+=bar(g.x,.46,.54,gw.x);
-    if(r2<.45&&!ground)gl=mix(gl,vec3(.62,.59,.52)*(.6+.4*r),step(1.-r*.8,g.y)*.75);
-    gl=mix(gl,st<1.?vec3(.72,.70,.65):vec3(.33,.33,.32),clamp(sash,0.,1.)*fade*.85);
-    gl*=1.-.45*smoothstep(.86,1.,g.y)*fade;
-  }
-  if(st>4.5&&st<5.5){float sp=bar(p.y,.0,.22,w.y)*fade;gl=mix(gl,gl*.55+col*.10,sp);}
-  // cornice, parapet, base course
-  if(st<4.&&H>6.){float cn=smoothstep(1.15,1.05,abs(mainH-y-.35)*1.6);base=mix(base,st<.5?base*.72+vec3(.10):base*1.12,cn*.75);seen*=1.-cn*.9*step(y,mainH+1.);}
-  if(ground&&st>1.5)base*=.9;
-  if(st<4.5&&y<.9)base*=.82;
-  vec3 wall=base*(1.-.22*exp(-max(y,0.)*.35));
-  col=mix(wall,gl,seen);
-  rough=mix(rough,st>4.5&&st<6.5?.07:.16,seen);
-  metal=mix(metal,st>4.5&&st<6.5?.55:.18,seen);
-  // lights after dark
-  float occ=st>4.5&&st<8.?.36:.27;
-  float on=step(1.-occ,h21(cid+vec2(3.1,floor(seed*50.))));
-  if(st>4.5&&st<8.)on=max(on*.8,step(.88,h21(vec2(id.y,seed*77.))));
-  if(ground)on=max(on,.6*step(.4,r));
-  vec3 warm=mix(vec3(1.,.70,.38),vec3(.92,.94,1.),step(.68,r2)*(st>4.5?1.:.35));
-  emi+=warm*seen*mix(occ*.7,on,fade)*night*(.22+.6*r*r);
-}
-`;
-
-const COMMON_VARY = `varying vec3 vWp;varying vec2 vFuv;flat varying vec4 vD0;flat varying vec4 vD1;flat varying vec4 vD2;flat varying float vBid;`;
+const COMMON_VARY = `varying vec3 vWp;varying vec2 vFuv;flat varying vec4 vD0;flat varying vec4 vD1;flat varying vec4 vD2;flat varying float vBid;varying vec3 vWn;`;
 
 // Sky fill light carries less blue than the raw sky, or shaded streets turn navy.
 THREE.ShaderChunk.lights_fragment_maps += `
@@ -142,15 +52,16 @@ export function buildingMaterial() {
   m.defines = { USE_FACADE: 1 };
   m.userData.u = { tData: { value: null }, tRoof: { value: null }, roofOn: { value: 0 }, tileId: { value: 0 } };
   m.onBeforeCompile = s => {
-    glowU(s); Object.assign(s.uniforms, m.userData.u, { night: U.night, uSel: U.sel, uSelTile: U.selTile });
+    glowU(s); Object.assign(s.uniforms, m.userData.u, WALL, { sunDir: U.sunDir, night: U.night, uSel: U.sel, uSelTile: U.selTile });
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 aUv;attribute float aB;uniform highp sampler2D tData;\n${COMMON_VARY}varying vec2 vLocal;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         int bi=int(aB+.5);vD0=texelFetch(tData,ivec2(0,bi),0);vD1=texelFetch(tData,ivec2(1,bi),0);vD2=texelFetch(tData,ivec2(2,bi),0);vBid=aB;
-        vFuv=aUv;vLocal=vec2(position.x,-position.z);vWp=(modelMatrix*vec4(position,1.)).xyz;`);
+        vWn=normal;vFuv=aUv;vLocal=vec2(position.x,-position.z);vWp=(modelMatrix*vec4(position,1.)).xyz;`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${COMMON_VARY}varying vec2 vLocal;uniform float night,uSel,uSelTile,tileId,roofOn;uniform sampler2D tRoof;float fRough=.88,fMetal=0.;vec3 fEmi=vec3(0.);\n${NOISE}${GLOW}${FACADE}`)
       .replace('#include <color_fragment>', `
         diffuseColor.rgb=mix(vec3(dot(vD0.rgb,vec3(.3,.6,.1))),vD0.rgb,.74);
-        if(vFuv.x<-.5){
+        if(vFuv.x<-5.){trim(diffuseColor.rgb,fRough);fN=normalize(vWn);}
+        else if(vFuv.x<-.5){fN=normalize(vWn);
           vec3 rc=vD2.rgb;vec2 ru=vec2((vLocal.x+64.)/640.,1.-(vLocal.y+64.)/640.);
           float tall=smoothstep(60.,95.,vD2.w);
           float g=.86+.2*vn(vWp.xz*.7)+.08*vn(vWp.xz*3.1);
@@ -161,7 +72,10 @@ export function buildingMaterial() {
         if(abs(uSel-vBid)<.5&&abs(uSelTile-tileId)<.5){diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.52,.10),.45);fEmi+=vec3(.30,.12,.0);}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=fRough;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=fMetal;')
-      .replace('#include <emissivemap_fragment>', '{vec3 gn=normalize(cross(dFdx(vWp),dFdy(vWp)));float sy=max(vWp.y-vD1.x,0.),lamp=.70+.42*sin(vFuv.x*.21+vD1.w*40.);totalEmissiveRadiance+=fEmi+(diffuseColor.rgb+.05)*glowAt(vWp,gn,.028)*(gn.y>.7?.35:.8)+diffuseColor.rgb*night*(gn.y>.7?vec3(.012,.014,.022):vec3(1.,.74,.46)*.24*lamp*exp(-sy*.085)+vec3(.030,.030,.040));}');
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal=normalize((viewMatrix*vec4(fN,0.)).xyz);')
+      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );directLight.color*=fSun;'))
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse*=fAO;reflectedLight.indirectSpecular=mix(reflectedLight.indirectSpecular*mix(1.,fAO,.6),fCityC,fCity);')
+      .replace('#include <emissivemap_fragment>', '{vec3 gn=normalize(vWn);float sy=max(vWp.y-vD1.x,0.),lamp=.70+.42*sin(vFuv.x*.21+vD1.w*40.);totalEmissiveRadiance+=fEmi+(diffuseColor.rgb+.05)*glowAt(vWp,gn,.028)*(gn.y>.7?.35:.8)+diffuseColor.rgb*night*(gn.y>.7?vec3(.012,.014,.022):vec3(1.,.74,.46)*.24*lamp*exp(-sy*.085)+vec3(.030,.030,.040));}');
   };
   m.customProgramCacheKey = () => 'facade';
   return m;
