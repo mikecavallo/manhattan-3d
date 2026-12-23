@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Manhattan in 3D</title>
+<meta name="claude:search" content="An interactive 3D model of Manhattan built from city records: every building, park, street, tree and storefront. Fly over the island, zoom down to a street and walk or drive along it, search addresses and stores, click buildings for facts, change the time of day. Like a video game version of a city map.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--ink:#fff;--blk:#121314;--line:#3a3c3f;--dim:#b9bdc1;--grn:#00694a;--org:#ff6a13;--f:"Helvetica Neue",Helvetica,Arial,sans-serif;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden;background:#9db4c4;color:var(--ink);font:16px/1.4 var(--f)}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:0}
+button,input{font:inherit;color:inherit}
+button{background:var(--blk);border:0;min-height:44px;padding:0 14px;cursor:pointer;font-weight:700;touch-action:manipulation}
+button:hover{background:#2a2c2f}
+button[aria-pressed=true]{background:#fff;color:#121314}
+:focus-visible{outline:3px solid var(--org);outline-offset:2px}
+[hidden]{display:none!important}
+#top{position:fixed;left:16px;top:16px;width:min(360px,calc(100vw - 32px));background:var(--blk);border-top:6px solid #fff;z-index:5;padding-top:4px}
+#top::before{content:"";display:block;position:absolute;left:0;right:0;top:-3px;height:3px;background:var(--blk)}
+h1{font-size:23px;line-height:1.1;margin:0;padding:10px 14px 8px;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:8px}
+h1 button{min-height:32px;padding:0 8px;font-size:14px;font-weight:400;color:var(--dim)}
+#q{width:100%;height:46px;border:0;background:#fff;color:#121314;padding:0 14px;border-radius:0;font-size:16px}
+#q::placeholder{color:#5d6266}
+#res{max-height:min(420px,50vh);overflow:auto}
+#res button{display:block;width:100%;text-align:left;padding:8px 14px;border-top:1px solid var(--line)}
+#res button.on,#res button:hover{background:#2a2c2f}
+#res b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#res small,#cl small{color:var(--dim);font-size:13px;font-weight:400}
+#res p{margin:0;padding:12px 14px;color:var(--dim)}
+#go{display:flex;overflow-x:auto;scrollbar-width:none}
+#go button{flex:none;font-weight:400;font-size:14px;padding:0 11px;min-height:44px;border-right:1px solid var(--line)}
+#sign{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);display:flex;gap:6px;z-index:3;pointer-events:none;max-width:calc(100vw - 32px)}
+#sign span{background:var(--grn);border:2px solid #fff;border-radius:4px;padding:5px 14px 4px;font-size:20px;font-weight:700;line-height:1.15;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+#bot{position:fixed;left:16px;right:16px;bottom:16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;z-index:4;pointer-events:none}
+#bot>*{pointer-events:auto}
+#bot .g{display:flex;background:var(--blk)}
+#walk{background:var(--org);color:#121314}#walk:hover{background:#ff8640}
+#time{display:flex;align-items:center;gap:10px;padding:0 14px;height:44px;background:var(--blk);font-size:15px}
+#time output{min-width:68px;font-variant-numeric:tabular-nums;font-weight:700}
+input[type=range]{width:150px;accent-color:#fff;height:44px}
+#hint{margin-left:auto;font-size:14px;background:rgba(18,19,20,.72);padding:6px 10px;pointer-events:none!important}
+#nav{position:fixed;right:16px;bottom:76px;display:grid;z-index:4;gap:1px;background:var(--line)}
+#nav button{width:44px;height:44px;padding:0;font-size:22px;font-weight:400}
+#north svg{display:block;margin:auto}
+#card{position:fixed;right:16px;top:16px;width:min(330px,calc(100vw - 32px));max-height:calc(100vh - 260px);overflow:auto;background:var(--blk);z-index:6;border-top:6px solid var(--org);padding:14px}
+#card h2{font-size:22px;line-height:1.12;margin:0 36px 2px 0;overflow-wrap:anywhere}
+#cs{margin:0;color:var(--dim)}
+#cx{position:absolute;right:4px;top:2px;width:44px;font-size:22px;font-weight:400}
+#card dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;margin:12px 0}
+dt{font-size:13px;color:var(--dim)}dd{margin:0;font-weight:700;overflow-wrap:anywhere}
+#card .row{display:flex;gap:6px}#card .row button{flex:1;background:#2a2c2f;padding:0 8px;font-size:15px}
+#card h3{font-size:15px;margin:16px 0 4px}#card ul{list-style:none;margin:0;padding:0}
+#card li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line);align-items:baseline}#card li small{text-align:right;flex:none;max-width:45%}#card li.on span{color:var(--org)}
+#cn{font-size:13px;color:var(--dim);margin:12px 0 0}
+#labels{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:1}
+#labels>*{position:absolute;left:0;top:0;opacity:0;visibility:hidden;white-space:nowrap;transition:opacity .25s;min-height:0}
+#labels button{pointer-events:auto;padding:3px 8px;font-size:14px}
+#labels .hood{background:none;font-size:17px;text-shadow:0 0 4px #000,0 1px 10px rgba(0,0,0,.8);padding:2px 4px}
+#labels .mark::after,#labels .pin::after{content:"";position:absolute;left:50%;top:100%;width:2px;height:12px;background:#121314}
+#labels .pin{background:var(--org);color:#121314;font-weight:700;padding:5px 10px}#labels .pin::after{background:var(--org)}
+#tip{position:fixed;left:0;top:0;z-index:7;background:var(--blk);padding:5px 9px;font-size:14px;pointer-events:none;max-width:250px}
+#say{position:fixed;left:50%;top:20px;transform:translateX(-50%);background:var(--blk);padding:10px 14px;z-index:6;opacity:0;transition:opacity .3s;pointer-events:none}#say.on{opacity:1}
+#mini{position:fixed;left:16px;bottom:68px;font-size:14px;text-shadow:0 0 5px #000,0 0 2px #000;pointer-events:none;z-index:2}
+#pad{display:none;position:fixed;left:16px;bottom:130px;grid-template-columns:repeat(3,52px);gap:4px;z-index:4;user-select:none;-webkit-user-select:none}
+#pad button{height:52px;padding:0;font-size:20px;background:rgba(18,19,20,.72)}
+#load{position:fixed;inset:0;background:#121314;z-index:20;display:grid;align-content:end;padding:clamp(24px,6vw,80px);transition:opacity .8s}
+#load.out{opacity:0;pointer-events:none}
+#load strong{font-size:clamp(40px,9vw,112px);line-height:.95;letter-spacing:-.03em;display:block;max-width:9em}
+#load p{margin:18px 0 12px;font-size:18px;color:var(--dim);max-width:44em}
+#load i{display:block;height:8px;background:#2f3134}#bar{display:block;height:8px;width:0;background:var(--org);transition:width .3s}
+dialog{background:var(--blk);color:#fff;border:0;border-top:6px solid #fff;max-width:620px;width:calc(100vw - 32px);padding:22px;max-height:86vh;overflow:auto}
+dialog::backdrop{background:rgba(0,0,0,.55)}dialog h2{margin:0 0 8px;font-size:26px}dialog p{margin:0 0 12px;max-width:62ch}dialog a{color:#8fd0ff}dialog button{background:#fff;color:#121314}
+@media(pointer:coarse){body[data-mode=street] #pad{display:grid}}
+@media(max-width:760px) and (pointer:coarse){body[data-mode=street] #sign{bottom:auto;top:136px}}
+#sign span{white-space:nowrap}
+@media(max-width:760px){#hint{display:none}#sign{bottom:128px}#sign span{font-size:16px;padding:4px 10px 3px}#bot{gap:6px}#nav{bottom:132px}#card{top:auto;bottom:0;right:0;left:0;width:100%;max-height:52vh}#mini{bottom:122px}#time{flex:1}input[type=range]{flex:1;width:60px}h1{font-size:20px}body[data-mode=street] #go{display:none}#bot button{padding:0 11px;font-size:15px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body data-mode="fly">
+<canvas id="gl" aria-label="3D model of Manhattan"></canvas>
+<div id="labels"></div>
+<div id="load"><strong>Manhattan, building by building</strong><p id="loadt" role="status">Reading city records</p><i><b id="bar"></b></i></div>
+<div id="top">
+  <h1>Manhattan in 3D <button id="about" type="button">About the data</button></h1>
+  <div id="find"><input id="q" type="search" autocomplete="off" placeholder="Address, store, park or building" aria-label="Search Manhattan"><div id="res" hidden></div></div>
+  <div id="go"></div>
+</div>
+<aside id="card" hidden aria-live="polite"><button id="cx" type="button" aria-label="Close">×</button><h2 id="ct"></h2><p id="cs"></p><dl id="cf"></dl><div class="row"><button id="cg" type="button">See from the street</button><button id="co" type="button">See from above</button></div><div id="cl"></div><p id="cn"></p></aside>
+<div id="sign"><span id="s1" hidden></span><span id="s2" hidden></span></div>
+<div id="mini" role="status"></div><div id="say" role="status"></div><div id="tip" hidden></div>
+<div id="nav"><button id="north" type="button" aria-label="Face north"><svg id="needle" width="24" height="24" viewBox="0 0 24 24"><path d="M12 2l4.5 10h-9z" fill="#ff6a13"/><path d="M12 22l4.5-10h-9z" fill="#fff"/></svg></button><button id="zi" type="button" aria-label="Zoom in">+</button><button id="zo" type="button" aria-label="Zoom out">−</button></div>
+<div id="pad"><span></span><button type="button" data-d="u" aria-label="Walk forward">▲</button><span></span><button type="button" data-d="l" aria-label="Turn left">◀</button><button type="button" data-d="d" aria-label="Walk back">▼</button><button type="button" data-d="r" aria-label="Turn right">▶</button></div>
+<div id="bot">
+  <div class="g"><button id="walk" type="button">Walk the streets</button><button id="drive" type="button" aria-pressed="false">Drive</button></div>
+  <label id="time"><output id="clock" for="hour"></output><input id="hour" type="range" min="4" max="23.9" step="0.1" aria-label="Time of day"></label>
+  <div class="g"><button id="lab" type="button" aria-pressed="true">Labels</button><button id="car" type="button" aria-pressed="true">Traffic</button></div>
+  <span id="hint"></span>
+</div>
+<dialog id="info">
+  <h2>What is real here</h2>
+  <p><b>Measured.</b> Building positions, heights and roof shapes, streets, sidewalks, parks, shoreline, terrain, bridges, subway entrances, hydrants and trees come from public survey records, the city tree census and a one-meter tree canopy map. Rooftops use 2024 aerial photos.</p>
+  <p><b>Listed.</b> Storefront names come from OpenStreetMap, city restaurant inspections and Overture Maps, downloaded in December 2026. Shops open and close every week, so expect some to be wrong, missing or on the neighboring door.</p>
+  <p><b>Drawn.</b> Facades are generated from each building's recorded material, age, use and floor count. They are not photographs. Sign colors, awnings, moving cars and the Times Square screens are illustrative.</p>
+  <p>Sources: <a href="https://data.cityofnewyork.us/d/5zhs-2jue">NYC building footprints</a>, <a href="https://data.cityofnewyork.us/d/tnru-abg2">NYC 3-D Building Model</a>, <a href="https://data.cityofnewyork.us/d/64uk-42ks">PLUTO</a>, Landmarks Preservation Commission, NYC Parks, NYC DOT, NYC DOHMH, NYC orthoimagery, MTA, Meta and World Resources Institute (canopy height), <a href="https://overturemaps.org">Overture Maps Foundation</a>, and © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL).</p>
+  <button id="infox" type="button">Back to the city</button>
+</dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>
