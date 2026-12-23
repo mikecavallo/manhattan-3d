@@ -4,13 +4,38 @@ import * as THREE from './lib/three.module.js';
 export const U = {               // uniforms shared by every material
   time: { value: 0 }, night: { value: 0 }, sel: { value: -1 }, selTile: { value: -1 },
   sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color() },
-  zenith: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, near: { value: new THREE.Vector4(0, 0, 0, 0) }
+  zenith: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, near: { value: new THREE.Vector4(0, 0, 0, 0) },
+  tGlow: { value: blackTex() }, glowR: { value: new THREE.Vector4(0, 0, 1, 1) }, glowK: { value: 0 }, glowY: { value: 0 }
 };
+function blackTex() { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); t.needsUpdate = true; return t; }
 
-const NOISE = `
+export const NOISE = `
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
 `;
+
+// Coloured light from the Times Square screens, read from a small map of the streets there.
+export const GLOW = `
+uniform sampler2D tGlow;uniform vec4 glowR;uniform float glowK,glowY;
+vec3 glowAt(vec3 p,vec3 n,float reach){if(glowK<=0.)return vec3(0.);vec2 u=(p.xz+n.xz*7.-glowR.xy)/glowR.zw;if(u.x<=0.||u.x>=1.||u.y<=0.||u.y>=1.)return vec3(0.);
+  vec3 e=min(texture2D(tGlow,u).rgb,vec3(.97));return 1.2*e/(1.-e)*glowK*exp(-max(p.y-glowY-12.,0.)*reach);}
+`;
+const glowU = s => { for (const k of ['tGlow', 'glowR', 'glowK', 'glowY']) s.uniforms[k] = U[k]; };
+export function addGlow(m, key, more) {
+  m.onBeforeCompile = s => {
+    glowU(s); s.uniforms.night = U.night; more && more(s);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWg;').replace('#include <project_vertex>', '#include <project_vertex>\n{vec4 wg=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nwg=instanceMatrix*wg;\n#endif\nvWg=(modelMatrix*wg).xyz;}');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWg;uniform float night;${GLOW}`).replace('#include <emissivemap_fragment>', '{vec3 wn=inverseTransformDirection(normal,viewMatrix);totalEmissiveRadiance+=diffuseColor.rgb*(glowAt(vWg,wn*.6,.03)*(.6+.35*wn.y)+vec3(1.,.74,.46)*night*(.13+.07*wn.y));}\n#include <emissivemap_fragment>');
+  };
+  m.customProgramCacheKey = () => 'glow' + key; return m;
+}
+// Vertex-coloured props. Vertices marked `lamp` ignore the instance colour and light up after dark.
+export function propMaterial(o, key) {
+  return addGlow(new THREE.MeshStandardMaterial(o), 'prop' + key, s => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float lamp;varying float vLamp;').replace('#include <color_vertex>', '#include <color_vertex>\nvLamp=lamp;\n#ifdef USE_COLOR\nif(lamp>.01)vColor=vec4(color,1.);\n#endif');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLamp;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*vLamp*(.12+night*2.6);');
+  });
+}
 
 const FACADE = `
 float bx(vec2 p,vec2 lo,vec2 hi,vec2 w){vec2 a=smoothstep(lo-w,lo+w,p)-smoothstep(hi-w,hi+w,p);return a.x*a.y;}
@@ -38,6 +63,7 @@ void facade(inout vec3 col,inout float rough,inout float metal,inout vec3 emi){
   }
   if(st>1.5&&st<2.5&&close>0.){float j=abs(fract(vWp.y/.62)-.5);base*=1.-close*.16*smoothstep(.46,.5,j);}
   base*=.93+.14*vn(vec2(u*.35+seed*9.,vWp.y*.22));
+  if(st>10.5){float z=abs(fract(u/7.)-.5)*2.,s=fract(y/5.4+z*.5),t=fract(y/5.4-z*.5),f=fwidth(y/5.4)*1.5;float g=bar(s,.22,.78,f)*bar(t,.22,.78,f);base=mix(base,base*.16,g);rough=.38;metal=.5;emi+=vec3(1.,.55,.25)*night*.06*(1.-g);} // Vessel stairs
   // window opening per style
   vec2 lo,hi;
   if(st<.5){lo=vec2(.29,.24);hi=vec2(.71,.80);}
@@ -53,7 +79,7 @@ void facade(inout vec3 col,inout float rough,inout float metal,inout vec3 emi){
   else {lo=vec2(.28,.28);hi=vec2(.72,.78);}
   bool ground=y<gf;
   if(ground){ if(st<1.5||st>9.5){lo.y=.30;} else if(st>8.5){lo=vec2(.24,.06);hi=vec2(.76,.80);} else {lo=vec2(.08,.10);hi=vec2(.92,.80);} }
-  bool blank=y>mainH+.4&&st<4.5&&H-mainH<14.||st>.5&&st<1.5&&L>10.5||L<1.3||st<.5&&L<1.9||y<-.05;
+  bool blank=y>mainH+.4&&st<4.5&&H-mainH<14.||st>.5&&st<1.5&&L>10.5||L<1.3||st<.5&&L<1.9||y<-.05||st>10.5;
   float roofline=H-(vWp.y-e);
   float win=0.,seen=0.;
   vec2 q=p;
@@ -91,14 +117,14 @@ void facade(inout vec3 col,inout float rough,inout float metal,inout vec3 emi){
   vec3 wall=base*(1.-.22*exp(-max(y,0.)*.35));
   col=mix(wall,gl,seen);
   rough=mix(rough,st>4.5&&st<6.5?.07:.16,seen);
-  metal=mix(0.,st>4.5&&st<6.5?.55:.18,seen);
+  metal=mix(metal,st>4.5&&st<6.5?.55:.18,seen);
   // lights after dark
   float occ=st>4.5&&st<8.?.36:.27;
   float on=step(1.-occ,h21(cid+vec2(3.1,floor(seed*50.))));
   if(st>4.5&&st<8.)on=max(on*.8,step(.88,h21(vec2(id.y,seed*77.))));
   if(ground)on=max(on,.6*step(.4,r));
   vec3 warm=mix(vec3(1.,.70,.38),vec3(.92,.94,1.),step(.68,r2)*(st>4.5?1.:.35));
-  emi+=warm*seen*mix(occ*.42,on,fade)*night*(.22+.6*r*r);
+  emi+=warm*seen*mix(occ*.7,on,fade)*night*(.22+.6*r*r);
 }
 `;
 
@@ -116,12 +142,12 @@ export function buildingMaterial() {
   m.defines = { USE_FACADE: 1 };
   m.userData.u = { tData: { value: null }, tRoof: { value: null }, roofOn: { value: 0 }, tileId: { value: 0 } };
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, m.userData.u, { night: U.night, uSel: U.sel, uSelTile: U.selTile });
+    glowU(s); Object.assign(s.uniforms, m.userData.u, { night: U.night, uSel: U.sel, uSelTile: U.selTile });
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 aUv;attribute float aB;uniform highp sampler2D tData;\n${COMMON_VARY}varying vec2 vLocal;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         int bi=int(aB+.5);vD0=texelFetch(tData,ivec2(0,bi),0);vD1=texelFetch(tData,ivec2(1,bi),0);vD2=texelFetch(tData,ivec2(2,bi),0);vBid=aB;
         vFuv=aUv;vLocal=vec2(position.x,-position.z);vWp=(modelMatrix*vec4(position,1.)).xyz;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${COMMON_VARY}varying vec2 vLocal;uniform float night,uSel,uSelTile,tileId,roofOn;uniform sampler2D tRoof;float fRough=.88,fMetal=0.;vec3 fEmi=vec3(0.);\n${NOISE}${FACADE}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${COMMON_VARY}varying vec2 vLocal;uniform float night,uSel,uSelTile,tileId,roofOn;uniform sampler2D tRoof;float fRough=.88,fMetal=0.;vec3 fEmi=vec3(0.);\n${NOISE}${GLOW}${FACADE}`)
       .replace('#include <color_fragment>', `
         diffuseColor.rgb=mix(vec3(dot(vD0.rgb,vec3(.3,.6,.1))),vD0.rgb,.74);
         if(vFuv.x<-.5){
@@ -135,7 +161,7 @@ export function buildingMaterial() {
         if(abs(uSel-vBid)<.5&&abs(uSelTile-tileId)<.5){diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.52,.10),.45);fEmi+=vec3(.30,.12,.0);}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=fRough;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=fMetal;')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=fEmi;');
+      .replace('#include <emissivemap_fragment>', '{vec3 gn=normalize(cross(dFdx(vWp),dFdy(vWp)));float sy=max(vWp.y-vD1.x,0.),lamp=.70+.42*sin(vFuv.x*.21+vD1.w*40.);totalEmissiveRadiance+=fEmi+(diffuseColor.rgb+.05)*glowAt(vWp,gn,.028)*(gn.y>.7?.35:.8)+diffuseColor.rgb*night*(gn.y>.7?vec3(.012,.014,.022):vec3(1.,.74,.46)*.24*lamp*exp(-sy*.085)+vec3(.030,.030,.040));}');
   };
   m.customProgramCacheKey = () => 'facade';
   return m;
@@ -144,16 +170,16 @@ export function buildingMaterial() {
 export function groundMaterial() {
   const m = new THREE.MeshStandardMaterial({ roughness: .95, alphaTest: .5 });
   m.onBeforeCompile = s => {
-    s.uniforms.night = U.night;
+    glowU(s); s.uniforms.night = U.night;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp=(modelMatrix*vec4(position,1.)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWp;uniform float night;uniform sampler2D tDet;uniform vec4 detR;\n${NOISE}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWp;uniform float night;uniform sampler2D tDet;uniform vec4 detR;\n${NOISE}${GLOW}`)
       .replace('#include <map_fragment>', `#include <map_fragment>
         vec2 du=(vWp.xz-detR.xy)/detR.z;vec4 dt=texture2D(tDet,du);
         if(detR.w>.5){vec2 de=min(du,1.-du)*detR.z;float dk=clamp(min(de.x,de.y)/6.,0.,1.);diffuseColor=mix(diffuseColor,dt,dk);}
         float gd=length(vWp-cameraPosition),gk=1.-smoothstep(12.,70.,gd);
         diffuseColor.rgb*=.95+.1*vn(vWp.xz*.09);
         if(gk>0.){vec2 gw=fwidth(vWp.xz);float gb=clamp(1.3-max(gw.x,gw.y)*5.,0.,1.);vec2 gq=mat2(.8,.6,-.6,.8)*vWp.xz;float n=(vn(gq*2.3+3.1)-.5)*gb+(vn(gq*.61)-.5)*.6;diffuseColor.rgb*=1.+n*.16*gk;}`)
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.72,.42)*night*.16;');
+      .replace('#include <emissivemap_fragment>', '{vec3 gv=normalize(vWp-cameraPosition);float gf=pow(1.-abs(gv.y),4.);totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.72,.44)*night*mix(.32,.44,smoothstep(250.,2200.,length(vWp-cameraPosition)))+diffuseColor.rgb*glowAt(vWp,vec3(0.),.03)+.10*gf*glowAt(vWp+vec3(gv.x,0.,gv.z)*22.,vec3(0.),.03);}');
   };
   m.customProgramCacheKey = () => 'ground';
   return m;
@@ -214,13 +240,13 @@ export function treeMaterial(far) {
 export function storeMaterial(atlas, cols, rows) {
   const m = new THREE.MeshStandardMaterial({ roughness: .5 });
   m.onBeforeCompile = s => {
-    s.uniforms.tAtlas = { value: atlas }; s.uniforms.night = U.night;
+    glowU(s); s.uniforms.tAtlas = { value: atlas }; s.uniforms.night = U.night;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 iA;attribute vec3 iC;varying vec3 vP;varying vec4 vA;varying vec3 vC;varying vec3 vWp;varying float vF;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvA=iA;vC=iC;vP=vec3((position.x+.5)*iA.y,position.y,position.z);vF=step(.5,normal.z);vWp=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vP;varying vec4 vA;varying vec3 vC;varying vec3 vWp;varying float vF;uniform sampler2D tAtlas;uniform float night;vec3 sE=vec3(0.);float sR=.55;\n${NOISE}
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vP;varying vec4 vA;varying vec3 vC;varying vec3 vWp;varying float vF;uniform sampler2D tAtlas;uniform float night;vec3 sE=vec3(0.);float sR=.55;\n${NOISE}${GLOW}
       float br(float p,float a,float b,float w){return smoothstep(a-w,a+w,p)-smoothstep(b-w,b+w,p);}`)
       .replace('#include <color_fragment>', `
-        float w=vA.y,slot=vA.x,kind=vA.z,sd=vA.w;vec2 f=max(fwidth(vP.xy),vec2(1e-4));
+        float w=vA.y,slot=floor(vA.x+.5),kind=vA.z,sd=vA.w;vec2 f=max(fwidth(vP.xy),vec2(1e-4));
         vec3 frame=mix(vec3(.10,.10,.11),vC*.5,step(.5,sd));vec3 c=frame;
         float by=2.95,ty=3.75;
         if(kind>.5&&vP.y<by)discard;
@@ -248,33 +274,30 @@ export function storeMaterial(atlas, cols, rows) {
         } else c=vC*.55;
         diffuseColor.rgb=c;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=sR;')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=sE;');
+      .replace('#include <emissivemap_fragment>', '{vec3 gn=normalize(cross(dFdx(vWp),dFdy(vWp)));totalEmissiveRadiance+=sE+diffuseColor.rgb*(glowAt(vWp,gn,.03)*.8+vec3(1.,.74,.46)*night*.16);}');
   };
   m.customProgramCacheKey = () => 'store';
   return m;
 }
 
-// Billboard screens around Times Square. Abstract moving color, not real ads.
-export function screenMaterial() {
-  return new THREE.ShaderMaterial({
-    uniforms: { time: U.time, night: U.night },
-    vertexShader: `attribute vec4 iS;varying vec2 q;varying vec4 vS;void main(){q=uv;vS=iS;gl_Position=projectionMatrix*viewMatrix*modelMatrix*instanceMatrix*vec4(position,1.);}`,
-    fragmentShader: `varying vec2 q;varying vec4 vS;uniform float time,night;${NOISE}
-      vec3 hue(float h){return clamp(abs(fract(h+vec3(0.,.667,.333))*6.-3.)-1.,0.,1.);}
-      void main(){
-        float s=vS.x,cut=floor(time/(5.+s*6.)+s*17.),k=h21(vec2(cut,s*91.)),k2=h21(vec2(s*37.,cut+3.));vec2 p=vec2(q.x*vS.y,q.y*vS.z);
-        vec3 a=mix(vec3(.04,.05,.12),hue(k),.82),b=mix(vec3(1.),hue(fract(k+.12+k2*.35)),.75);
-        float t=time*(.25+k2*.5),f;
-        if(k2<.25)f=smoothstep(.42,.58,fract((p.x+p.y*(k-.5)*2.)*.14-t*.5));
-        else if(k2<.5){vec2 c=vec2(vS.y*(.5+.25*sin(t)),vS.z*(.5+.2*cos(t*1.3)));f=smoothstep(.08,-.08,length(p-c)-min(vS.y,vS.z)*(.28+.06*sin(t*2.)));}
-        else if(k2<.75)f=vn(p*.32+vec2(t*.6,-t*.3))*.6+vn(p*.9-t*.5)*.4;
-        else f=clamp(q.y+.25*sin(q.x*4.+t*2.),0.,1.);
-        vec3 c=mix(a,b,f);float bar=step(.80,q.y)*step(q.y,.90)*step(.12,q.x)*step(q.x,.12+.55*k)+step(.10,q.y)*step(q.y,.15)*step(.12,q.x)*step(q.x,.3+.5*k2);c=mix(c,vec3(1.),bar*.9);
-        vec2 e=min(p,vec2(vS.y,vS.z)-p);float fr=step(.18,min(e.x,e.y));
-        vec2 px=fract(p*9.);float d=fwidth(p.x)*9.;c*=mix(1.,.65+.7*step(.2,px.x)*step(.2,px.y),clamp(1.-d*2.2,0.,1.));
-        gl_FragColor=vec4(mix(vec3(.03),c*c*mix(1.15,1.5,night),fr),1.);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`
-  });
+// Theater marquee: lit panel with the house name, blade sign above, chasing bulbs on every edge.
+export function marqueeMaterial(atlas, cols, rows) {
+  return new THREE.ShaderMaterial({ uniforms: { tAtlas: { value: atlas }, time: U.time, night: U.night }, vertexShader: `attribute vec4 iA;attribute vec3 iC;attribute vec2 aS;varying vec2 q;varying vec2 vS;varying vec3 vN;flat varying vec4 vA;flat varying vec3 vC;
+    void main(){vA=iA;vC=iC;vN=normal;float w=iA.y;vec3 p=position;p.x=aS.x>.5?p.x+w*.5-.5:p.x*w;vS=aS.x>.5?vec2(1.7,8.):vec2(abs(normal.x)>.5?3.:w,abs(normal.y)>.5?3.:1.7);q=uv;if(aS.x>.5&&abs(normal.x)>.5)vS.x=1.7;gl_Position=projectionMatrix*viewMatrix*modelMatrix*instanceMatrix*vec4(p,1.);if(aS.x>.5)vS.y=-vS.y;}`,
+    fragmentShader: `varying vec2 q;varying vec2 vS;varying vec3 vN;flat varying vec4 vA;flat varying vec3 vC;uniform sampler2D tAtlas;uniform float time,night;
+    float tx(vec2 p,float asp){float k=min(1.,asp/max(vA.z*8.4,.1));vec2 t=vec2((p.x-.5)*asp/8./k+.5,(p.y-.5)/k+.5);p=t;if(vA.x<0.||t.x<.004||t.x>.996||p.y<0.||p.y>1.)return 0.;float cc=mod(vA.x,${cols}.),rr=floor(vA.x/${cols}.);return textureLod(tAtlas,vec2((cc+t.x)/${cols}.,1.-(rr+1.-t.y)/${rows}.),clamp(log2(max(max(fwidth(t.x)*512.,fwidth(t.y)*64.),1e-3)),0.,4.)).r;}
+    void main(){bool blade=vS.y<0.;vec2 S=abs(vS),m=q*S;vec3 c;float lit=.42+.75*night;
+      vec2 e=min(m,S-m);float d=min(e.x,e.y);
+      if(abs(vN.y)>.5&&!blade){if(vN.y>0.){c=vec3(.03);}else{vec2 g=fract(m/.38)-.5;float f=.5+.5*sin(time*5.+floor(m.x/.38)*.7);float a=smoothstep(.75,.35,fwidth(m.x)/.38);c=vec3(.35,.24,.11)*lit+vec3(1.,.80,.45)*mix(.45,smoothstep(.3,.12,length(g))*(.7+.5*f)*1.8,a)*lit;}}
+      else{
+        vec3 base=blade?mix(vC,vec3(.55,.03,.04),.5):vec3(1.,.95,.84);c=base*(blade?.55:1.)*lit;
+        float a=blade?tx(vec2((q.y-.06)/.88,1.-(q.x-.16)/.68),(S.y*.88)/(S.x*.68)):tx(vec2(q.x,(q.y-.2)/.6),S.x/(S.y*.6));
+        c=mix(c,blade?vec3(1.,.93,.72)*1.5*lit:vec3(.05,.02,.02),a);
+        float al=e.x<e.y?m.y:m.x,k=.24;float bi=floor(al/k);vec2 o=vec2(fract(al/k)-.5,(d-.12)/k);float on=step(.34,fract((bi-floor(time*9.))/3.+.01));
+        float near=smoothstep(.8,.35,fwidth(al)/k);float bulb=mix(.55,smoothstep(.42,.18,length(o))*(.25+1.1*on),near);
+        if(d<.24)c=mix(vec3(.30,.05,.04)*lit,vec3(1.,.82,.45)*1.7*lit,bulb);
+      }
+      gl_FragColor=vec4(c,1.);
+      #include <colorspace_fragment>
+    }` });
 }

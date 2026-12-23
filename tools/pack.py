@@ -141,7 +141,8 @@ def build_tiles():
         fl=num(p.get('numfloors')) if p else 0
         nbl=num(p.get('numbldgs')) if p else 1
         s,co=style(p,o,lp,h,fl,bn or int(abs(cx*31+cy)))
-        dfh={0:3.2,1:3.4,2:3.8,3:4.2,4:2.9,5:3.9,6:3.2,7:3.8,8:4.2,9:4.2,10:3.1}[s]
+        if str(bn)=='1090391':s,co=11,0xa8663f  # Vessel: copper lattice, no windows
+        dfh={0:3.2,1:3.4,2:3.8,3:4.2,4:2.9,5:3.9,6:3.2,7:3.8,8:4.2,9:4.2,10:3.1,11:4.2}[s]
         n=round(h/dfh)
         if fl>=1 and 2.6<h/fl<6.2:n=round(fl)
         elif p and fl>1 and h/dfh>fl>1 and h/fl<9 and nbl<=1:n=round(fl)

@@ -8,4 +8,4 @@ mkdir -p "$MANHATTAN_WORK"/{soda,overture,osm,gml,img18,work/t,work} "$T/../data
 curl -fL -o osm/ny.osm.pbf https://download.bbbike.org/osm/bbbike/NewYork/NewYork.osm.pbf
 python3 "$T/soda.py" soda; python3 "$T/ov.py"; python3 "$T/osm.py"
 for i in 12 13 19; do python3 "$T/gmlparse.py" $i; done
-for s in img terrain chm bld ground places pack ortho finish; do echo "== $s"; python3 "$T/$s.py"; done
+for s in img terrain chm bld ground places pack ortho finish times_square ads; do echo "== $s"; python3 "$T/$s.py"; done
