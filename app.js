@@ -328,7 +328,7 @@ function pos(c) { const a = c.w.p[c.i - c.d], b = c.w.p[c.i], dx = b[0] - a[0], 
 
 /* ---------- camera rig ---------- */
 const HOME = { x: -1450, y: -4200, dist: 5600, yaw: 29 * Math.PI / 180, pitch: .40 };
-const rig = { mode: 'fly', ...HOME, gy: 0, vx: 0, vy: 0, tw: null, cruise: null, sx: 0, sy: 0, spitch: 0, eye: 0, bob: 0, z: 0, vz: 0, fly: false, air: false, sprint: false };
+const rig = { mode: 'fly', ...HOME, gy: 0, vx: 0, vy: 0, tw: null, cruise: null, sx: 0, sy: 0, spitch: 0, eye: 0, bob: 0, z: 0, vz: 0, fly: false, air: false, sprint: false, map: touch }; // map: the drag-to-move map. Everywhere else the view follows the mouse
 const dirOf = (y, p, o) => o.set(Math.sin(y) * Math.cos(p), -Math.sin(p), -Math.cos(y) * Math.cos(p));
 const tmp = new THREE.Vector3(), ray = new THREE.Raycaster(), nd = new THREE.Vector2();
 function pick(mx, my) { nd.set(mx / innerWidth * 2 - 1, 1 - my / innerHeight * 2); cam.updateMatrixWorld(); ray.setFromCamera(nd, cam); return ray.ray; }
@@ -336,26 +336,31 @@ function toGround(mx, my, y0) { const r = pick(mx, my); let y = y0; for (let k =
 function flat(mx, my, y) { const r = pick(mx, my); if (r.direction.y > -.02) return null; const t = (y - r.origin.y) / r.direction.y; if (t < 0 || t > 25000) return null; return [r.origin.x + r.direction.x * t, -(r.origin.z + r.direction.z * t)]; }
 function tween(to, ms = 1800, done) { stopCruise(); const from = { x: rig.x, y: rig.y, dist: rig.dist, yaw: rig.yaw, pitch: rig.pitch }; to = { ...from, ...to }; to.yaw = from.yaw + Math.atan2(Math.sin(to.yaw - from.yaw), Math.cos(to.yaw - from.yaw)); const far = Math.hypot(to.x - from.x, to.y - from.y); rig.tw = { from, to, t: 0, ms: calm ? 1 : Math.min(4200, ms + far * .25), hop: Math.min(4200, far * .75), done }; }
 function setMode(m, keep) {
-  rig.mode = m; document.body.dataset.mode = m; $('walk').textContent = m === 'street' ? 'Back to the map' : 'Walk the streets'; cam.fov = m === 'street' ? 68 : 50; cam.near = m === 'street' ? .2 : 1; cam.updateProjectionMatrix(); lastPool = null; shadowDirty = true; setHour(hour);
-  if (m === 'street') { document.activeElement && document.activeElement !== document.body && document.activeElement.blur(); if (!touch && !look && performance.now() - lockT > 3000) gesture() ? grabMouse() : setLook('soft'); if (!touch && !setMode.shown) { setMode.shown = 1; legend(true); } } else if (!keep) { freeMouse(); legend(false); }
-  hint();
+  rig.mode = m; document.body.dataset.mode = m; if (m !== 'street' || !rig.fly) { cam.fov = m === 'street' ? 68 : 50; cam.near = m === 'street' ? .2 : 1; } cam.updateProjectionMatrix(); lastPool = null; shadowDirty = true; setHour(hour);
+  if (m === 'street') { document.activeElement && document.activeElement !== document.body && document.activeElement.blur(); if (!touch && !look && !locked()) setLook('soft'); } else if (!keep) freeMouse();
+  hint(); walkText();
 }
-// Looking around on foot: the mouse is captured and turns the view, no button held. If the page may not capture it, plain pointer movement turns the view instead.
-let look = '', lockT = -1e4, canLock = null, asking = 0; const edge = [0, 0], locked = () => document.pointerLockElement === $('gl'), gesture = () => !navigator.userActivation || navigator.userActivation.isActive;
-function setLook(m) { look = m; document.body.dataset.look = m; edge[0] = edge[1] = 0; if (m === 'lock') hoverAt = null; hint(); }
+const above = () => Math.max(0, rig.z - height(rig.sx, rig.sy)), aloft = () => rig.mode !== 'street' || above() > 12;
+function walkText() { const t = aloft() ? 'Walk the streets' : 'Back to the sky'; if ($('walk').textContent !== t) $('walk').textContent = t; }
+// carry on flying from wherever the camera is
+function toFlight() { place(); const c = cam.position; rig.sx = c.x; rig.sy = -c.z; rig.z = c.y - 1.72; rig.eye = c.y; rig.spitch = -Math.asin(clamp((c.y - rig.gy) / rig.dist, -1, 1)); rig.vx = rig.vy = rig.vz = rig.bob = 0; rig.fly = rig.air = true; rig.sprint = false; setMode('street'); }
+// The view follows the mouse with no button held. A click captures the pointer so it can turn forever; until then, or if the page may not capture it, plain pointer movement does the same job.
+let look = '', lockT = -1e4, canLock = null, asking = 0, freed = false; const edge = [0, 0], locked = () => document.pointerLockElement === $('gl'), gesture = () => !navigator.userActivation || navigator.userActivation.isActive;
+function setLook(m) { look = m; if (m === 'lock' && !$('card').hidden) cardTip(); document.body.dataset.look = m; edge[0] = edge[1] = 0; soft.p = null; if (m === 'lock') hoverAt = null; hint(); }
 function grabMouse() {
-  if (touch || locked() || asking) return; const no = () => { if (!asking) return; asking = 0; if (canLock) { if (performance.now() - lockT < 1500) setTimeout(() => { if (rig.mode === 'street' && !look) grabMouse(); }, 1300); return; } canLock = false; if (rig.mode === 'street') setLook('soft'); };
+  if (touch || locked() || asking) return; const no = () => { if (!asking) return; asking = 0; if (canLock) { if (performance.now() - lockT < 1500) setTimeout(() => { if (rig.mode === 'street' && look === 'soft' && !freed) grabMouse(); }, 1300); return; } canLock = false; if (rig.mode === 'street') setLook('soft'); };
   asking = 1; grabMouse.no = no; if (!cv.requestPointerLock) return no(); try { const p = cv.requestPointerLock(); p && p.catch && p.catch(no); } catch { no(); }
 }
 function freeMouse() { if (locked()) document.exitPointerLock(); setLook(''); }
 document.addEventListener('pointerlockerror', () => grabMouse.no && grabMouse.no());
-document.addEventListener('pointerlockchange', () => { lockT = performance.now(); asking = 0; if (locked()) { canLock = true; if (rig.mode === 'street' || rig.tw) setLook('lock'); else document.exitPointerLock(); } else if (look === 'lock') { setLook(''); keys.clear(); } });
+document.addEventListener('pointerlockchange', () => { lockT = performance.now(); asking = 0; if (locked()) { canLock = true; freed = false; if (rig.mode === 'street' || rig.tw) setLook('lock'); else document.exitPointerLock(); } else if (look === 'lock') { freed = document.hasFocus(); setLook(rig.mode === 'street' ? 'soft' : ''); keys.clear(); } });
+function cardTip() { if (!cardTip.told) { cardTip.told = 1; say('Press E to get a pointer and use the card.'); } }
 function legend(on) { $('keys').hidden = !on; clearTimeout(legend.t); if (on) legend.t = setTimeout(() => legend(false), 14000); }
 function hint() {
-  const h = $('hint'); if (rig.mode !== 'street') h.textContent = touch ? 'Drag to move, pinch to zoom, two fingers to turn.' : 'Drag to move, scroll to zoom, right-drag to tilt. Double-click a street to drop in.';
+  const h = $('hint'); if (rig.mode !== 'street') h.textContent = rig.tw ? '' : touch ? 'Drag to move, pinch to zoom, two fingers to turn.' : 'Drag to move, scroll to zoom, right-drag to tilt. Double-click a street to drop in.';
   else if (touch) h.textContent = 'Hold the arrows to walk. Drag to look around.';
-  else if (!look) h.textContent = 'Click the view to look around. M for the map, H for the controls.';
-  else h.textContent = rig.fly ? 'Flying. Space goes up, Shift goes down, Space twice drops you.' : 'WASD to walk, Space twice to fly, E to free the mouse, H for all controls.';
+  else if (!look) h.textContent = 'View held still. Press E to look around again.';
+  else h.textContent = rig.fly ? 'Mouse to look, WASD to fly, Space up, Shift down, H for all controls.' : 'Mouse to look, WASD to walk, Space twice to fly, H for all controls.';
 }
 function freeSpot(x, y) { if (!isSolid(x, y) && tileAt(x, y)) { const s0 = nearestStreets(x, y)[0]; if (!s0 || s0[1] < 14 || s0[1] > 60) return [x, y]; } const s = nearestStreets(x, y); for (const q of s) if (!isSolid(q[3], q[4])) return [q[3], q[4], q[2]]; for (let r = 4; r < 200; r += 4) for (let a = 0; a < 6.28; a += .5) if (!isSolid(x + Math.cos(a) * r, y + Math.sin(a) * r)) return [x + Math.cos(a) * r, y + Math.sin(a) * r]; return [x, y]; }
 function enterStreet(x, y, yaw) {
@@ -366,10 +371,15 @@ function enterStreet(x, y, yaw) {
   tween({ x: p[0], y: p[1], dist: 12, yaw: h, pitch: .12 }, 1300, () => { rig.sx = p[0]; rig.sy = p[1]; rig.spitch = 0; rig.z = height(p[0], p[1]); rig.eye = rig.z + 1.72; rig.vz = rig.vx = rig.vy = 0; rig.fly = rig.air = rig.sprint = false; setMode('street'); });
   if (!touch && gesture()) grabMouse();
 }
-// hand the walking camera over to the map camera without a jump
-function toMap(keep) { const a = Math.max(0, rig.eye - height(rig.sx, rig.sy)); stopCruise(); rig.pitch = a > 12 ? .6 : .25; rig.dist = Math.max(14, a / Math.sin(.6)); const k = a > 12 ? rig.dist * Math.cos(.6) : 0; rig.x = rig.sx + Math.sin(rig.yaw) * k; rig.y = rig.sy + Math.cos(rig.yaw) * k; rig.fly = false; setMode('fly', keep); }
-function leaveStreet() { toMap(); tween({ dist: Math.max(420, rig.dist * 1.2), pitch: .62 }, 1300); }
-function goTo(x, y, o = {}) { if (rig.mode === 'street') toMap(); tween({ x, y, dist: 600, pitch: .55, ...o }, 1500); }
+// hand the walking or flying camera over to the map camera without a jump
+function toMap(keep) { const a = Math.max(0, rig.eye - height(rig.sx, rig.sy)), p = a > 12 ? clamp(-rig.spitch, .12, 1.5) : .25; stopCruise(); rig.pitch = p; rig.dist = clamp(a > 12 ? a / Math.sin(p) : 14, 14, 22000); const k = a > 12 ? rig.dist * Math.cos(p) : 0; rig.x = rig.sx + Math.sin(rig.yaw) * k; rig.y = rig.sy + Math.cos(rig.yaw) * k; bound(); rig.gy = height(rig.x, rig.y); rig.fly = false; setMode('fly', keep); }
+function leaveStreet() { toMap(true); tween({ dist: Math.max(420, rig.dist * 1.2), pitch: .62 }, 1300); }
+function goTo(x, y, o = {}) { if (rig.mode === 'street') toMap(true); tween({ x, y, dist: 600, pitch: .55, ...o }, 1500); }
+// the ground you are aiming at, or straight below
+function aim() { const g = toGround(innerWidth / 2, innerHeight / 2, height(rig.sx, rig.sy)); return g && Math.hypot(g[0] - rig.sx, g[1] - rig.sy) < 3000 ? g : [rig.sx, rig.sy]; }
+function land(g) { if (rig.mode === 'street') { g = g || aim(); toMap(true); } else g = g || [rig.x, rig.y]; enterStreet(...g); }
+function setMap(on) { rig.map = on; if (on) { rig.tw = null; if (rig.mode === 'street') toMap(); else hint(); } else if (rig.mode === 'fly' && !rig.tw) toFlight(); }
+function dolly(d) { const a = Math.max(18, above()), m = clamp(d * a * .0016, -400, 400), c = Math.cos(rig.spitch); step(Math.sin(rig.yaw) * c * m, Math.cos(rig.yaw) * c * m); rig.z = Math.max(floorAt(rig.sx, rig.sy, rig.z) + .5, Math.min(3200, rig.z + Math.sin(rig.spitch) * m)); }
 
 const keys = new Set(), typing = e => /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && e.target.type !== 'range';
 const taps = {};
@@ -379,11 +389,12 @@ addEventListener('keydown', e => {
   if ($('info').open) return; keys.add(k); if (e.repeat) return; const now = performance.now(), twice = now - (taps[k] || -1e4) < 320; taps[k] = twice ? -1e4 : now;
   if (rig.cruise && (k === 'arrowleft' || k === 'a')) rig.cruise.turn = -1; if (rig.cruise && (k === 'arrowright' || k === 'd')) rig.cruise.turn = 1;
   if (st && !rig.tw) {
+    if (/^[wasd]$/.test(k)) keyGrab();
     if (k === ' ' && !rig.cruise) { if (twice) { rig.fly = !rig.fly; rig.vz = 0; rig.air = true; hint(); } else if (!rig.fly && !rig.air) { rig.vz = 6.4; rig.air = true; } }
-    if (k === 'w' && twice) rig.sprint = true; if (k === 'e') look ? freeMouse() : grabMouse(); if (k === 'h') legend($('keys').hidden);
+    if (k === 'w' && twice) rig.sprint = true; if (k === 'e') { if (look) freeMouse(); else { setLook('soft'); grabMouse(); } } if (k === 'h') legend($('keys').hidden);
   }
-  if (k === 'm' && !rig.tw) st ? leaveStreet() : enterStreet(rig.x, rig.y);
-  if (k === 'escape' && !locked() && now - lockT > 400) { if (!$('card').hidden) closeCard(); else if (st) look ? setLook('') : leaveStreet(); }
+  if (k === 'm' && !touch && !rig.tw) setMap(!rig.map); if (k === 'enter' && !rig.tw && e.target.tagName !== 'BUTTON' && aloft()) land();
+  if (k === 'escape' && !locked() && now - lockT > 400) { if (!$('card').hidden) closeCard(); else if (st && !aloft()) leaveStreet(); }
   if (k === '/') { e.preventDefault(); freeMouse(); $('q').focus(); }
 });
 addEventListener('keyup', e => { const k = e.key.toLowerCase(); keys.delete(k); if (k === 'w') rig.sprint = false; }); addEventListener('blur', () => keys.clear());
@@ -393,17 +404,27 @@ cv.addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('click', e => { const b = e.target.closest('button'); if (b && e.detail && rig.mode === 'street') b.blur(); }); // so Space jumps instead of pressing the last button again
 cv.addEventListener('pointerdown', e => {
   document.activeElement && document.activeElement.blur();
-  if (rig.mode === 'street' && e.pointerType === 'mouse' && !rig.tw) { if (look === 'lock') { if (!e.button) tap(innerWidth / 2, innerHeight / 2); return; } if (canLock !== false) return grabMouse(); if (!look) return setLook('soft'); if (!e.button) tap(e.clientX, e.clientY); return; }
-  if (locked()) document.exitPointerLock();
+  if (rig.mode === 'street' && e.pointerType === 'mouse' && !rig.tw) { // click: what is that? twice: take me there. The first one also captures the pointer
+    const m = look === 'lock' ? [innerWidth / 2, innerHeight / 2] : [e.clientX, e.clientY], now = performance.now(); if (!look) setLook('soft'); if (canLock !== false) grabMouse(); if (e.button) return;
+    if (now - lastTap < 340 && aloft()) { lastTap = 0; const g = toGround(...m, height(rig.sx, rig.sy)); if (g && Math.hypot(g[0] - rig.sx, g[1] - rig.sy) < 6000) { closeCard(); land(g); } } else { lastTap = now; tap(...m); } return;
+  }
+  if (locked() || !rig.map && rig.tw) return;
   cv.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.clientX, e.clientY]); btn = e.button || (e.ctrlKey || e.shiftKey ? 2 : 0); moved = 0; if (rig.mode === 'fly') { rig.tw = null; grab = flat(e.clientX, e.clientY, rig.gy); } pinch = null; });
-cv.addEventListener('pointerleave', () => { edge[0] = edge[1] = 0; hoverAt = null; soft.p = null; });
+// the name labels float over the view, so following the pointer has to work across them as well
+const still = () => { edge[0] = edge[1] = 0; hoverAt = null; soft.p = null; }, overView = e => e.target === cv || e.target.closest && e.target.closest('#labels');
+document.documentElement.addEventListener('pointerleave', still);
+addEventListener('pointermove', e => { if (locked() || look !== 'soft' || e.pointerType !== 'mouse') return; if (overView(e)) soft(e); else still(); });
+// Browsers hand over the pointer only after a click or a key press, so the first movement key asks for it too.
+function keyGrab() { if (look === 'soft' && !freed && canLock !== false) grabMouse(); }
 function soft(e) { // no capture allowed here: follow the pointer, and keep turning while it rests near the edge of the view
+  if (!document.hasFocus()) window.focus(); // inside a frame the keys arrive only once it has focus
   const p = soft.p, w = innerWidth, h = innerHeight, z = (v, n) => { const a = Math.min(.18 * n, 170); return v < a ? -(((a - v) / a) ** 1.5) : v > n - a ? ((v - n + a) / a) ** 1.5 : 0; };
-  if (p) turn((e.clientX - p[0]) * 1.7, (e.clientY - p[1]) * 1.4); soft.p = [e.clientX, e.clientY]; edge[0] = z(e.clientX, w) * 2.2; edge[1] = z(e.clientY, h) * .9; hoverAt = soft.p;
+  if (p) turn((e.clientX - p[0]) * 1.3, (e.clientY - p[1]) * 1.1); soft.p = [e.clientX, e.clientY]; const k = freed ? 0 : 1; edge[0] = z(e.clientX, w) * 1.9 * k; edge[1] = z(e.clientY, h) * .5 * k; hoverAt = soft.p;
 }
 const turn = (dx, dy) => { if (Math.abs(dx) > 260 || Math.abs(dy) > 260 || rig.tw) return; rig.yaw += dx * .0022; rig.spitch = clamp(rig.spitch - dy * .0022, -1.5, 1.5); if (rig.cruise && dx) rig.cruise.look = 2.5; };
-cv.addEventListener('pointermove', e => {
-  if (locked()) return performance.now() - lockT < 80 ? undefined : turn(e.movementX, e.movementY); // the first event after a capture can carry a jump if (look === 'soft' && e.pointerType === 'mouse') return soft(e);
+cv.addEventListener('pointermove', e => { // the first event after a capture can carry a jump
+  if (locked()) return performance.now() - lockT < 80 ? undefined : turn(e.movementX, e.movementY);
+  if (look === 'soft' && e.pointerType === 'mouse') return;
   const p = ptr.get(e.pointerId); if (!p) { hoverAt = [e.clientX, e.clientY]; return; } const dx = e.clientX - p[0], dy = e.clientY - p[1]; moved += Math.abs(dx) + Math.abs(dy); p[0] = e.clientX; p[1] = e.clientY;
   if (rig.mode === 'street') { rig.yaw -= dx * .0036; rig.spitch = clamp(rig.spitch - dy * .0032, -1.2, 1.35); if (rig.cruise) rig.cruise.look = 1.5; return; }
   if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), an = Math.atan2(b[1] - a[1], b[0] - a[0]), my = (a[1] + b[1]) / 2; if (pinch) { zoom(pinch.d / d, (a[0] + b[0]) / 2, my); rig.yaw -= Math.atan2(Math.sin(an - pinch.an), Math.cos(an - pinch.an)); rig.pitch = clamp(rig.pitch + (my - pinch.my) * .004, .08, 1.5); } pinch = { d, an, my }; return; }
@@ -415,7 +436,8 @@ cv.addEventListener('pointermove', e => {
 });
 const up = e => { if (!ptr.delete(e.pointerId)) return; pinch = null; grab = null; if (e.type === 'pointerup' && moved < 7 && btn === 0) { if (rig.mode === 'street') return tap(e.clientX, e.clientY); const now = performance.now(); if (now - lastTap < 320) { lastTap = 0; clearTimeout(up.t); dbl(e.clientX, e.clientY); } else { lastTap = now; const x = e.clientX, y = e.clientY; up.t = setTimeout(() => tap(x, y), 260); } } };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-cv.addEventListener('wheel', e => { e.preventDefault(); const d = clamp(e.deltaY * (e.deltaMode ? 24 : 1), -240, 240); if (rig.mode === 'street') { if (rig.fly) return; if (d > 0 && !rig.tw) { up.w = (up.w || 0) + d; clearTimeout(up.wt); up.wt = setTimeout(() => up.w = 0, 400); if (up.w > (look ? 420 : 160)) { up.w = 0; leaveStreet(); } } else if (d < 0 && !look) walkBy(-d * .012); return; } rig.tw = null; zoom(Math.exp(d * .0016), e.clientX, e.clientY); }, { passive: false });
+const wheel = e => { e.preventDefault(); const d = clamp(e.deltaY * (e.deltaMode ? 24 : 1), -240, 240); if (rig.mode === 'street') { if (rig.tw) return; if (rig.fly) return dolly(-d); if (d > 0) { up.w = (up.w || 0) + d; clearTimeout(up.wt); up.wt = setTimeout(() => up.w = 0, 400); if (up.w > (look ? 420 : 160)) { up.w = 0; leaveStreet(); } } else if (d < 0 && !look) walkBy(-d * .012); return; } if (rig.tw && !rig.map) return; rig.tw = null; zoom(Math.exp(d * .0016), e.clientX, e.clientY); };
+for (const el of [cv, $('labels')]) el.addEventListener('wheel', wheel, { passive: false });
 function zoom(f, mx, my) {
   const p = flat(mx, my, rig.gy), d0 = rig.dist; rig.dist = clamp(rig.dist * f, 16, 26000); const k = rig.dist / d0;
   if (p && Math.hypot(p[0] - rig.x, p[1] - rig.y) < d0 * 5) { rig.x += (p[0] - rig.x) * (1 - k); rig.y += (p[1] - rig.y) * (1 - k); }
@@ -426,7 +448,7 @@ function walkBy(d) { step(Math.sin(rig.yaw) * d, Math.cos(rig.yaw) * d); }
 function step(dx, dy) { const z = rig.z, high = z > height(rig.sx, rig.sy) + 3, r = high ? 1.1 : .45, free = (x, y) => !wallAt(x + r, y, z) && !wallAt(x - r, y, z) && !wallAt(x, y + r, z) && !wallAt(x, y - r, z), inside = high && !free(rig.sx, rig.sy), ok = (x, y) => high ? inside || free(x, y) : tileAt(x, y) && free(x, y); const n = Math.max(1, Math.ceil(Math.hypot(dx, dy) / .5)); let hit = false; for (let i = 0; i < n; i++) { const ax = dx / n, ay = dy / n; if (ok(rig.sx + ax, rig.sy + ay)) { rig.sx += ax; rig.sy += ay; } else if (ok(rig.sx + ax, rig.sy)) rig.sx += ax; else if (ok(rig.sx, rig.sy + ay)) rig.sy += ay; else { hit = true; break; } } if (hit && !high && wallAt(rig.sx, rig.sy, z)) { const f = freeSpot(rig.sx, rig.sy); rig.sx = f[0]; rig.sy = f[1]; } return !hit; }
 
 function startCruise() {
-  if (rig.mode !== 'street') { enterStreet(rig.x, rig.y); const o = rig.tw.done; rig.tw.done = () => { o(); startCruise(); }; return; }
+  if (rig.mode !== 'street' || above() > 4) { land(); const o = rig.tw.done; rig.tw.done = () => { o(); startCruise(); }; return; }
   let best = null; for (const w of W_) for (let i = 1; i < w.p.length; i++) { const a = w.p[i - 1], b = w.p[i]; if (Math.abs(a[0] - rig.sx) > 260 || Math.abs(a[1] - rig.sy) > 260) continue; const dx = b[0] - a[0], dy = b[1] - a[1], t = clamp(((rig.sx - a[0]) * dx + (rig.sy - a[1]) * dy) / (dx * dx + dy * dy || 1), 0, 1), L = Math.hypot(dx, dy) || 1, d = Math.hypot(a[0] + dx * t - rig.sx, a[1] + dy * t - rig.sy), al = (dx * Math.sin(rig.yaw) + dy * Math.cos(rig.yaw)) / L, dir = w.ow || al >= 0 ? 1 : -1, sc = d + (1 - al * dir) * 14; if (!best || sc < best.sc) best = { sc, w, i: dir > 0 ? i : i - 1, d: dir, s: dir > 0 ? t * L : (1 - t) * L, ln: 0 }; }
   if (!best) return say('No street close enough to drive. Walk to one first.'); rig.cruise = { ...best, turn: 0, look: 0, v: 0 }; $('drive').setAttribute('aria-pressed', 'true'); say(touch ? 'Driving. Tap the side arrows to turn at the next corner.' : 'Driving. Left and right arrows turn at the next corner.');
 }
@@ -447,20 +469,21 @@ function place() {
 function move(dt) {
   if (rig.tw) {
     const w = rig.tw; w.t = Math.min(1, w.t + dt * 1000 / w.ms); const e = w.t < .5 ? 4 * w.t ** 3 : 1 - (-2 * w.t + 2) ** 3 / 2; for (const k of ['x', 'y', 'yaw', 'pitch']) rig[k] = lerp(w.from[k], w.to[k], e);
-    rig.dist = Math.exp(lerp(Math.log(w.from.dist), Math.log(w.to.dist), e)) + w.hop * Math.sin(Math.PI * e) ** 2 * .9; rig.gy = height(rig.x, rig.y); if (w.t >= 1) { rig.tw = null; w.done && w.done(); } return;
+    rig.dist = Math.exp(lerp(Math.log(w.from.dist), Math.log(w.to.dist), e)) + w.hop * Math.sin(Math.PI * e) ** 2 * .9; rig.gy = height(rig.x, rig.y); if (w.t >= 1) { rig.tw = null; w.done ? w.done() : rig.map ? freeMouse() : toFlight(); } return;
   }
   const K = (...a) => a.some(k => keys.has(k)) ? 1 : 0, f = K('w', 'arrowup') - K('s', 'arrowdown') + pad.f, s = K('d') - K('a'), t = K('arrowleft') - K('arrowright') + pad.t, run = keys.has('shift');
   if (rig.mode === 'street') {
     rig.yaw += edge[0] * dt; rig.spitch = clamp(rig.spitch - edge[1] * dt, -1.5, 1.5);
     if (rig.cruise) { if (f) stopCruise(); else cruiseStep(dt); } else {
       const gz = height(rig.sx, rig.sy), alt = Math.max(0, rig.z - gz), fast = (run && !rig.fly || rig.sprint) && f > 0; rig.yaw -= t * dt * 1.5;
-      const sp = rig.fly ? Math.min(140, 11 + alt * .16) * (fast ? 2.4 : 1) : fast ? 13 : 4.6, S = Math.sin(rig.yaw), C = Math.cos(rig.yaw), l = Math.hypot(f, s) || 1, tx = (S * f + C * s) / l * sp, ty = (C * f - S * s) / l * sp, k = Math.min(1, dt * (rig.fly ? 4 : rig.air ? 2.5 : 10)); rig.vx += (tx - rig.vx) * k; rig.vy += (ty - rig.vy) * k; const mv = Math.hypot(rig.vx, rig.vy);
+      const sp = rig.fly ? Math.min(260, 11 + alt * .16) * (fast ? 2.4 : 1) : fast ? 13 : 4.6, S = Math.sin(rig.yaw), C = Math.cos(rig.yaw), l = Math.hypot(f, s) || 1, tx = (S * f + C * s) / l * sp, ty = (C * f - S * s) / l * sp, k = Math.min(1, dt * (rig.fly ? 4 : rig.air ? 2.5 : 10)); rig.vx += (tx - rig.vx) * k; rig.vy += (ty - rig.vy) * k; const mv = Math.hypot(rig.vx, rig.vy);
       if (mv > .05 && !step(rig.vx * dt, rig.vy * dt) && rig.fly) rig.vx = rig.vy = 0; if (rig.fly) { rig.sx = clamp(rig.sx, -7000, 7800); rig.sy = clamp(rig.sy, -12000, 12800); }
       const fl = floorAt(rig.sx, rig.sy, rig.z), wet = !tileAt(rig.sx, rig.sy);
-      if (rig.fly) { const u = K(' ') - K('shift'), vz = u * Math.min(70, 9 + alt * .14); rig.vz += (vz - rig.vz) * Math.min(1, dt * 6); rig.z = Math.min(1400, rig.z + rig.vz * dt); const lo = wet ? fl + 6 : fl; if (rig.z < lo) { rig.z = lo; rig.vz = 0; if (!wet && u < 0) { rig.fly = false; rig.air = false; hint(); } } }
+      if (rig.fly) { const u = K(' ') - K('shift'), vz = u * Math.min(190, 9 + alt * .14); rig.vz += (vz - rig.vz) * Math.min(1, dt * 6); rig.z = Math.min(3200, rig.z + rig.vz * dt); const lo = wet ? fl + 6 : fl; if (rig.z < lo) { rig.z = lo; rig.vz = 0; if (!wet && u < 0) { rig.fly = false; rig.air = false; hint(); } } }
       else if (rig.air || rig.z - fl > .7) { rig.air = true; rig.vz = Math.max(-55, rig.vz - 19 * dt); rig.z += rig.vz * dt; if (rig.z <= fl) { rig.z = fl; rig.vz = 0; rig.air = false; if (wet) { rig.fly = true; rig.z = fl + 6; hint(); say('That is water. Flying again.'); } } }
       else rig.z += (fl - rig.z) * Math.min(1, dt * 14);
-      if (!calm) { rig.st = (rig.st || 0) + mv * dt; rig.bob = rig.fly || rig.air ? rig.bob * .9 : Math.sin(rig.st * 2.1) * .028 * Math.min(1, mv / 3); const fv = 68 + (fast && mv > 6 ? 6 : 0); if (Math.abs(cam.fov - fv) > .05) { cam.fov += (fv - cam.fov) * Math.min(1, dt * 8); cam.updateProjectionMatrix(); } }
+      if (!calm) { rig.st = (rig.st || 0) + mv * dt; rig.bob = rig.fly || rig.air ? rig.bob * .9 : Math.sin(rig.st * 2.1) * .028 * Math.min(1, mv / 3); }
+      const fv = lerp(68, 50, clamp((alt - 20) / 260, 0, 1)) + (fast && mv > 6 && !calm ? 5 : 0); if (Math.abs(cam.fov - fv) > .05) { cam.fov += (fv - cam.fov) * Math.min(1, dt * 5); cam.updateProjectionMatrix(); }
     }
     rig.eye = rig.z + 1.72;
   } else {
@@ -472,7 +495,7 @@ function move(dt) {
 
 /* ---------- detail streaming ---------- */
 function stream() {
-  const px = cam.position.x, py = -cam.position.z, pz = cam.position.y, st = rig.mode === 'street', L = [];
+  const px = cam.position.x, py = -cam.position.z, pz = cam.position.y, st = rig.mode === 'street' && pz - height(px, py) < 60, L = [];
   for (const t of tiles.values()) { const dx = Math.max(t.x0 - px, 0, px - t.x0 - TS), dy = Math.max(t.y0 - py, 0, py - t.y0 - TS), d = Math.hypot(dx, dy, Math.max(0, pz - (t.top || 0) * .7)); t.d = d; L.push(t); }
   L.sort((a, b) => a.d - b.d); let jobs = 0, paints = 0, rj = 0;
   const NR = touch ? 420 : st ? 620 : 900, low = st || pz - height(px, py) < 45, DW = 128;
@@ -504,7 +527,7 @@ function around() {
   return low;
 }
 function shadows() {
-  const st = rig.mode === 'street', up = st ? Math.max(0, rig.eye - height(rig.sx, rig.sy)) : 0, R = st ? 170 + Math.min(1400, up * 2.4) : clamp(rig.dist * .95, 160, 3600), ah = 90 + up * .8, cx = st ? rig.sx + Math.sin(rig.yaw) * ah : rig.x, cy = st ? rig.sy + Math.cos(rig.yaw) * ah : rig.y;
+  const st = rig.mode === 'street', up = st ? Math.max(0, rig.eye - height(rig.sx, rig.sy)) : 0, R = st ? 170 + Math.min(3400, up * 1.7) : clamp(rig.dist * .95, 160, 3600), ah = 90 + up * .8, cx = st ? rig.sx + Math.sin(rig.yaw) * ah : rig.x, cy = st ? rig.sy + Math.cos(rig.yaw) * ah : rig.y;
   if (!shadowDirty && lastSh && Math.hypot(lastSh[0] - cx, lastSh[1] - cy) < R * .07 && Math.abs(lastSh[2] / R - 1) < .12) return;
   if (shadows.t && performance.now() - shadows.t < 130) return; shadows.t = performance.now(); lastSh = [cx, cy, R]; shadowDirty = false;
   const s = sun.shadow.camera, d = U.sunDir.value, h = height(cx, cy); s.left = s.bottom = -R; s.right = s.top = R; s.near = 1; s.far = 4200 + R * 2; s.updateProjectionMatrix(); sun.shadow.normalBias = R / 900; sun.target.position.set(cx, h, -cy); sun.position.set(cx, h, -cy).addScaledVector(d, 2100 + R); sun.target.updateMatrixWorld(); sun.updateMatrixWorld(); renderer.shadowMap.needsUpdate = true;
@@ -537,7 +560,7 @@ function show(t, b, store) {
   const F = [['Roof height', ft + ' ft'], ['Floors', r[5]]]; if (r[4]) F.push(['Built', r[4]]); if (r[3]) F.push(['Use', index.cls[r[3][0]] || r[3]]); if (r[6] > 1) F.push(['Homes', r[6].toLocaleString()]); if (r[13]) F.push(['Architect', r[13]]); if (r[14]) F.push(['Style', r[14]]); if (r[15]) F.push(['Historic district', cap(r[15]).replace(/ Historic District/i, '')]);
   $('ct').textContent = title; $('cs').textContent = sub; $('cf').innerHTML = F.map(([a, v]) => `<div><dt>${a}</dt><dd>${esc(v)}</dd></div>`).join('');
   $('cl').innerHTML = S.length ? `<h3>${S.length === 1 ? 'One business here' : S.length + ' businesses here'}</h3><ul>` + S.map(s => `<li${s[0] === store ? ' class="on"' : ''}><span>${esc(s[0])}</span><small>${CATN[index.cats[s[1]]]}</small></li>`).join('') + '</ul>' : '';
-  $('cn').textContent = SRC[r[18]] + (lmOf(r) ? ', with landmark details modeled by hand' : '') + (r[0] ? '. City building no. ' + r[0] + '.' : '.'); $('card').hidden = false; frameView(); $('card').scrollTop = 0; if (look === 'lock' && !show.told) { show.told = 1; say('Press E to free the mouse and use the card.'); }
+  $('cn').textContent = SRC[r[18]] + (lmOf(r) ? ', with landmark details modeled by hand' : '') + (r[0] ? '. City building no. ' + r[0] + '.' : '.'); $('card').hidden = false; frameView(); $('card').scrollTop = 0; if (look === 'lock') cardTip();
 }
 // on phones the card covers the lower half, so slide the view up
 function frameView() { innerWidth <= 760 && !$('card').hidden ? cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * .2, innerWidth, innerHeight) : cam.clearViewOffset(); }
@@ -573,6 +596,7 @@ function openCard(r) {
   if (b >= 0) show(t, b, st && st[0]);
 }
 $('q').addEventListener('focus', loadSearch); $('q').addEventListener('input', find); $('res').addEventListener('click', e => { const b = e.target.closest('button'); b && choose(+b.dataset.i); });
+$('q').addEventListener('focus', () => { if (look === 'soft') setLook(''); }); $('q').addEventListener('blur', () => { if (rig.mode === 'street' && !look && !touch) setLook('soft'); });
 $('q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); choose(Math.max(0, si)); } else if (e.key === 'Escape') { $('res').hidden = true; $('q').blur(); } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); si = clamp(si + (e.key === 'ArrowDown' ? 1 : -1), 0, sres.length - 1); $('res').querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', i === si)); } });
 document.addEventListener('pointerdown', e => { if (!e.target.closest('#find')) $('res').hidden = true; });
 
@@ -580,15 +604,15 @@ document.addEventListener('pointerdown', e => { if (!e.target.closest('#find')) 
 const nice = n => n.toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase()).replace(/\bSt$/, 'St').trim();
 let pin = null, sayT = 0; const say = m => { $('say').textContent = m; $('say').classList.add('on'); clearTimeout(sayT); sayT = setTimeout(() => $('say').classList.remove('on'), 4200); };
 function hud() {
-  const st = rig.mode === 'street', x = st ? rig.sx : rig.x, y = st ? rig.sy : rig.y, a = st || rig.dist < 1400 ? nearestStreets(x, y).filter(s => s[1] < 170) : [], m = a[0], c = m && a.find(s => s !== m && Math.abs(Math.sin(s[2] - m[2])) > .5);
+  const st = rig.mode === 'street', x = st ? rig.sx : rig.x, y = st ? rig.sy : rig.y, a = (st ? above() < 260 : rig.dist < 1400) ? nearestStreets(x, y).filter(s => s[1] < 170) : [], m = a[0], c = m && a.find(s => s !== m && Math.abs(Math.sin(s[2] - m[2])) > .5);
   $('s1').textContent = m ? nice(m[0]) : ''; $('s2').textContent = c ? nice(c[0]) : ''; $('s1').hidden = !m; $('s2').hidden = !c;
-  $('needle').style.transform = `rotate(${-rig.yaw}rad)`;
+  walkText(); $('needle').style.transform = `rotate(${-rig.yaw}rad)`;
 }
 const LB = $('labels'), LE = [];
 function buildLabels() { for (const l of labels) { const d = document.createElement('button'); d.type = 'button'; d.tabIndex = -1; d.className = l[4] ? 'hood' : 'mark'; d.textContent = l[0]; d.onclick = () => goTo(l[1], l[2], l[4] ? { dist: 1100, pitch: .55 } : { dist: Math.max(260, l[3] * 2.3), pitch: .42 }); LB.append(d); LE.push([d, l]); } const p = document.createElement('div'); p.className = 'pin'; LB.append(p); LE.pin = p; }
 const pv = new THREE.Vector3();
 function labelsStep() {
-  const st = rig.mode === 'street', used = []; const put = (el, x, h, y, show) => { if (show) { pv.set(x, h, -y).project(cam); show = pv.z < 1 && Math.abs(pv.x) < .97 && Math.abs(pv.y) < .95; } if (!show) { if (el._o !== 0) { el.style.opacity = 0; el.style.visibility = 'hidden'; el._o = 0; } return; } const X = (pv.x + 1) / 2 * innerWidth, Y = (1 - pv.y) / 2 * innerHeight; if (el !== LE.pin) { const w = el._w || (el._w = el.offsetWidth || 90); for (const u of used) if (Math.abs(u[0] - X) < (u[2] + w) / 2 + 8 && Math.abs(u[1] - Y) < 26) { el.style.opacity = 0; el.style.visibility = 'hidden'; el._o = 0; return; } used.push([X, Y, w]); } el.style.transform = `translate(${X.toFixed(1)}px,${Y.toFixed(1)}px) translate(-50%,-100%)`; if (el._o !== 1) { el.style.opacity = 1; el.style.visibility = 'visible'; el._o = 1; } };
+  const st = rig.mode === 'street' && above() < 90, used = []; const put = (el, x, h, y, show) => { if (show) { pv.set(x, h, -y).project(cam); show = pv.z < 1 && Math.abs(pv.x) < .97 && Math.abs(pv.y) < .95; } if (!show) { if (el._o !== 0) { el.style.opacity = 0; el.style.visibility = 'hidden'; el._o = 0; } return; } const X = (pv.x + 1) / 2 * innerWidth, Y = (1 - pv.y) / 2 * innerHeight; if (el !== LE.pin) { const w = el._w || (el._w = el.offsetWidth || 90); for (const u of used) if (Math.abs(u[0] - X) < (u[2] + w) / 2 + 8 && Math.abs(u[1] - Y) < 26) { el.style.opacity = 0; el.style.visibility = 'hidden'; el._o = 0; return; } used.push([X, Y, w]); } el.style.transform = `translate(${X.toFixed(1)}px,${Y.toFixed(1)}px) translate(-50%,-100%)`; if (el._o !== 1) { el.style.opacity = 1; el.style.visibility = 'visible'; el._o = 1; } };
   for (const [d, l] of LE) { const D = Math.hypot(l[1] - cam.position.x, l[2] + cam.position.z, cam.position.y); put(d, l[1], height(l[1], l[2]) + l[3] + (l[4] ? 40 : 14), l[2], showLabels && !st && (l[4] ? D < 9000 && D > 900 : D < 5200)); }
   if (pin) { const D = Math.hypot(pin[1] - cam.position.x, pin[2] + cam.position.z); LE.pin.textContent = pin[0]; put(LE.pin, pin[1], height(pin[1], pin[2]) + clamp(D * .08, 7, 60), pin[2], performance.now() - pin[3] < 16000); }
 }
@@ -596,14 +620,14 @@ let tipT = 0;
 function tip() { const el = $('tip'); if (look === 'lock') hoverAt = [innerWidth / 2, innerHeight / 2]; if (!hoverAt || ptr.size || rig.tw || touch) { el.hidden = true; return; } const s = storeHit(...hoverAt); if (s && s.d < 120) { const h = hit(...hoverAt, 140); if (!h || h.d > s.d - .6) { el.textContent = s.l[1][0] + ', ' + CATN[index.cats[s.l[1][1]]].toLowerCase(); el.style.transform = `translate(${Math.min(hoverAt[0] + 14, innerWidth - 260)}px,${hoverAt[1] + 16}px)`; el.hidden = false; cv.style.cursor = 'pointer'; return; } } el.hidden = true; cv.style.cursor = ''; }
 
 let showLabels = true;
-$('walk').onclick = () => rig.mode === 'street' ? leaveStreet() : enterStreet(rig.x, rig.y);
+$('walk').onclick = () => aloft() ? land() : leaveStreet();
 $('drive').onclick = () => rig.cruise ? stopCruise() : startCruise();
 $('north').onclick = () => { if (rig.mode === 'street') rig.yaw = 0; else tween({ yaw: 0 }, 500); };
 $('hour').oninput = e => setHour(+e.target.value);
 $('lab').onclick = e => { showLabels = !showLabels; e.currentTarget.setAttribute('aria-pressed', showLabels); };
 $('car').onclick = e => { traffic = !traffic; e.currentTarget.setAttribute('aria-pressed', traffic); };
 $('about').onclick = () => { freeMouse(); $('info').showModal(); }; $('infox').onclick = () => $('info').close();
-$('zi').onclick = () => rig.mode === 'street' ? walkBy(8) : zoom(.6, innerWidth / 2, innerHeight / 2); $('zo').onclick = () => rig.mode === 'street' ? leaveStreet() : zoom(1.6, innerWidth / 2, innerHeight / 2);
+$('zi').onclick = () => rig.mode === 'street' ? rig.fly ? dolly(240) : walkBy(8) : zoom(.6, innerWidth / 2, innerHeight / 2); $('zo').onclick = () => rig.mode === 'street' ? rig.fly ? dolly(-240) : leaveStreet() : zoom(1.6, innerWidth / 2, innerHeight / 2);
 const LLG = (lo, la) => [(lo + 73.979241) * 84330, (la - 40.770524) * 111045];
 function jumps() {
   const J_ = { 'Times Square': () => { setHour(20); $('hour').value = 20; street(-73.98548, 40.75802, 29 + 180); }, 'Wall Street': () => street(-74.00985, 40.70722, 300), 'Central Park': () => goTo(...LLG(-73.9685, 40.7790), { dist: 1900, pitch: .42, yaw: .5 }), 'Brooklyn Bridge': () => goTo(...LLG(-73.9985, 40.7072), { dist: 900, pitch: .24, yaw: -.75 }), 'High Line': () => goTo(-2340, -2930, { dist: 190, pitch: .62, yaw: .1 }), 'Harlem, 125th St': () => street(-73.9500, 40.80985, 119), 'Whole island': () => goTo(HOME.x, HOME.y, HOME) };
@@ -620,24 +644,24 @@ function frame(now) {
   U.time.value = calm ? 0 : now / 1000; move(dt); place();
   if (rig.mode === 'fly') { const n = clamp(rig.dist * .03, .5, 40); if (Math.abs(n / cam.near - 1) > .15) { cam.near = n; cam.far = 45000; cam.updateProjectionMatrix(); } }
   const agl = cam.position.y - height(cam.position.x, -cam.position.z), st = rig.mode === 'street';
-  if (st) { const n = agl > 6 ? .6 : .2; if (cam.near !== n) { cam.near = n; cam.updateProjectionMatrix(); } }
-  scene.fog.density = st ? lerp(.00022, .00007, clamp(agl / 500, 0, 1)) : lerp(.00013, .000035, clamp(cam.position.y / 5000, 0, 1));
+  if (st) { let n = agl > 6 ? .6 : .2; if (agl > 60) { let top = 0; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const t = tileAt(cam.position.x + i * TS, -cam.position.z + j * TS); if (t) top = Math.max(top, t.top || 0); } n = clamp((cam.position.y - top) * .25, .6, 40); } if (Math.abs(n / cam.near - 1) > .15) { cam.near = n; cam.far = 45000; cam.updateProjectionMatrix(); } }
+  scene.fog.density = st && agl < 500 ? lerp(.00022, .00012, agl / 500) : lerp(.00013, .000035, clamp(cam.position.y / 5000, 0, 1));
   if (now - k250 > 220) { k250 = now; stream(); hud(); tip(); }
-  const low = around(), rr = clamp(agl * 1.5, 42, 130), day = low && agl < 130 && U.night.value < .6; movers.begin(); movers.reach = day ? rr * 1.35 : 0; carsStep(dt, cam.position.x, -cam.position.z, low); crowd.step(dt, cam, traffic && low && agl < 120, nearStores, st, calm); movers.end();
+  const low = around(), rr = clamp(agl * 1.5, 42, 130), day = low && agl < 130 && U.night.value < .6; movers.begin(); movers.reach = day ? rr * 1.35 : 0; carsStep(dt, cam.position.x, -cam.position.z, low); crowd.step(dt, cam, traffic && low && agl < 120, nearStores, st && agl < 4, calm); movers.end();
   if (!dbg.pause) { dirOf(rig.yaw, 0, tmp); movers.render(cam, day, cam.position.x + tmp.x * rr * .6, cam.position.y - agl, cam.position.z + tmp.z * rr * .6, rr); }
   if (tsq) tsq.update(cam.position.x, cam.position.z); shadows();
   if (!dbg.pause) renderer.render(scene, cam); labelsStep();
   if (++fr && now - frT > 2500 && !dbg.lock) { const f = fr * 1000 / (now - frT); fr = 0; frT = now; const mx = Math.min(devicePixelRatio || 1, touch ? 1.5 : 1.75); if (f < 26 && dpr > .7) { dpr = Math.max(.7, dpr * .82); size(); } else if (f > 55 && dpr < mx) { dpr = Math.min(mx, dpr * 1.12); size(); } }
 }
 async function start() {
-  setHour(hour); $('hour').value = hour; setMode('fly'); jumps();
+  setHour(hour); $('hour').value = hour; setMode('fly'); rig.map || toFlight(); jumps();
   index = await J('index.json'); roofSet = new Set(index.roofs.map(r => r.join('_')));
   for (const k in index.bytes) { const [a, b] = k.split('_').map(Number); totalB += index.bytes[k]; queue.push({ t: 'block', id: a * 3 + '_' + b * 3, url: new URL('data/b/' + k + '.json', location.href).href, bytes: index.bytes[k], cx: (a + .5) * 3 * TS, cy: (b + .5) * 3 * TS }); }
   blocksAll = queue.length; requestAnimationFrame(frame); pump();
   loadWalls(touch).catch(e => console.warn('Wall photos did not load: ' + e.message));
   timesSquare(scene, touch, calm).then(t => { tsq = t; crowd.plaza = t.D.q; }).catch(e => console.warn('Times Square screens did not load: ' + e.message));
   let br, big;[streets, roads, subway, labels, br, big] = await Promise.all(['streets.json', 'roads.json', 'subway.json', 'labels.json', 'bridges.json', 'big.json'].map(J)); indexStreets(); buildLabels();
-  const w = setInterval(() => { if (blocksDone >= blocksAll) { clearInterval(w); buildBridges(br, big); shadowDirty = true; } }, 200);
+  const w = setInterval(() => { if (blocksDone >= blocksAll) { clearInterval(w); buildBridges(br, big); shadowDirty = true; if (!touch) legend(true); } }, 200);
 }
-window.__m = { dbg, rig, tiles, cam, enterStreet, goTo, setHour, renderer, startCruise, show, crowd, get tsq() { return tsq; }, CAR, fleet, movers, U, get look() { return look; }, floorAt, roofAt, get done() { return blocksDone >= blocksAll; }, street, height };
+window.__m = { dbg, rig, hit, storeHit, tiles, cam, enterStreet, goTo, setHour, renderer, startCruise, show, crowd, get tsq() { return tsq; }, CAR, fleet, movers, U, get look() { return look; }, setMap, above, floorAt, roofAt, get done() { return blocksDone >= blocksAll; }, street, height };
 start().catch(e => { console.error(e); fail(location.protocol === 'file:' ? 'Open this through a web server. Browsers block the data files when the page is opened straight from disk.' : 'The map data did not load (' + e.message + '). Reload to try again.'); });
