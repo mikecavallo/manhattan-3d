@@ -1,0 +1,218 @@
+// Shared materials: procedural facades, water, ground, sky.
+import * as THREE from './lib/three.module.js';
+import { FACADE, WALL } from './facade.js';
+
+export const U = {               // uniforms shared by every material
+  time: { value: 0 }, night: { value: 0 }, sel: { value: -1 }, selTile: { value: -1 },
+  sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color() },
+  zenith: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, near: { value: new THREE.Vector4(0, 0, 0, 0) },
+  tGlow: { value: blackTex() }, glowR: { value: new THREE.Vector4(0, 0, 1, 1) }, glowK: { value: 0 }, glowY: { value: 0 }
+};
+function blackTex() { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); t.needsUpdate = true; return t; }
+
+export const NOISE = `
+float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
+`;
+
+// Coloured light from the Times Square screens, read from a small map of the streets there.
+export const GLOW = `
+uniform sampler2D tGlow;uniform vec4 glowR;uniform float glowK,glowY;
+vec3 glowAt(vec3 p,vec3 n,float reach){if(glowK<=0.)return vec3(0.);vec2 u=(p.xz+n.xz*7.-glowR.xy)/glowR.zw;if(u.x<=0.||u.x>=1.||u.y<=0.||u.y>=1.)return vec3(0.);
+  vec3 e=min(texture2D(tGlow,u).rgb,vec3(.97));return 1.2*e/(1.-e)*glowK*exp(-max(p.y-glowY-12.,0.)*reach);}
+`;
+const glowU = s => { for (const k of ['tGlow', 'glowR', 'glowK', 'glowY']) s.uniforms[k] = U[k]; };
+export function addGlow(m, key, more) {
+  m.onBeforeCompile = s => {
+    glowU(s); s.uniforms.night = U.night; more && more(s);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWg;').replace('#include <project_vertex>', '#include <project_vertex>\n{vec4 wg=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nwg=instanceMatrix*wg;\n#endif\nvWg=(modelMatrix*wg).xyz;}');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWg;uniform float night;${GLOW}`).replace('#include <emissivemap_fragment>', '{vec3 wn=inverseTransformDirection(normal,viewMatrix);totalEmissiveRadiance+=diffuseColor.rgb*(glowAt(vWg,wn*.6,.03)*(.6+.35*wn.y)+vec3(1.,.74,.46)*night*(.13+.07*wn.y));}\n#include <emissivemap_fragment>');
+  };
+  m.customProgramCacheKey = () => 'glow' + key; return m;
+}
+// Vertex-coloured props. Vertices marked `lamp` ignore the instance colour and light up after dark.
+export function propMaterial(o, key) {
+  return addGlow(new THREE.MeshStandardMaterial(o), 'prop' + key, s => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float lamp;varying float vLamp;').replace('#include <color_vertex>', '#include <color_vertex>\nvLamp=lamp;\n#ifdef USE_COLOR\nif(lamp>.01)vColor=vec4(color,1.);\n#endif');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLamp;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*vLamp*(.12+night*2.6);');
+  });
+}
+
+const COMMON_VARY = `varying vec3 vWp;varying vec2 vFuv;flat varying vec4 vD0;flat varying vec4 vD1;flat varying vec4 vD2;flat varying float vBid;flat varying float vLm;flat varying vec2 vPk;varying vec3 vWn;`;
+
+// Sky fill light carries less blue than the raw sky, or shaded streets turn navy.
+THREE.ShaderChunk.lights_fragment_maps += `
+#if defined(USE_ENVMAP) && defined(STANDARD) && defined(RE_IndirectDiffuse)
+  iblIrradiance = mix(vec3(dot(iblIrradiance, vec3(.3,.6,.1))) * vec3(1.03,1.,.96), iblIrradiance, .3);
+#endif
+`;
+
+export function buildingMaterial() {
+  const m = new THREE.MeshStandardMaterial({ roughness: .88, metalness: 0 });
+  m.defines = { USE_FACADE: 1 };
+  m.userData.u = { tData: { value: null }, tRoof: { value: null }, roofOn: { value: 0 }, tileId: { value: 0 } };
+  m.onBeforeCompile = s => {
+    glowU(s); Object.assign(s.uniforms, m.userData.u, WALL, { sunDir: U.sunDir, night: U.night, uSel: U.sel, uSelTile: U.selTile });
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 aUv;attribute float aB;uniform highp sampler2D tData;\n${COMMON_VARY}varying vec2 vLocal;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        int bi=int(aB+.5);vD0=texelFetch(tData,ivec2(0,bi),0);vD1=texelFetch(tData,ivec2(1,bi),0);vD2=texelFetch(tData,ivec2(2,bi),0);vLm=texelFetch(tData,ivec2(3,bi),0).x;vPk=aUv;vBid=aB;
+        vWn=normal;vFuv=aUv;vLocal=vec2(position.x,-position.z);vWp=(modelMatrix*vec4(position,1.)).xyz;`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${COMMON_VARY}varying vec2 vLocal;uniform float night,uSel,uSelTile,tileId,roofOn;uniform sampler2D tRoof;uniform highp sampler2D tData;float fRough=.88,fMetal=0.;vec3 fEmi=vec3(0.);\n${NOISE}${GLOW}${FACADE}`)
+      .replace('#include <color_fragment>', `
+        diffuseColor.rgb=mix(vec3(dot(vD0.rgb,vec3(.3,.6,.1))),vD0.rgb,.74);
+        if(vPk.x<-50.)solid(diffuseColor.rgb,fRough,fMetal,fEmi);
+        else if(vFuv.x<-5.){trim(diffuseColor.rgb,fRough);fN=normalize(vWn);}
+        else if(vFuv.x<-.5){fN=normalize(vWn);
+          vec3 rc=vD2.rgb;vec2 ru=vec2((vLocal.x+64.)/640.,1.-(vLocal.y+64.)/640.);
+          float tall=smoothstep(60.,95.,vD2.w);
+          float g=.86+.2*vn(vWp.xz*.7)+.08*vn(vWp.xz*3.1);
+          rc=mix(rc,vec3(.30,.295,.285),max(tall,.25));
+          if(roofOn>.5&&ru.x>0.&&ru.x<1.&&ru.y>0.&&ru.y<1.){vec3 ph=texture2D(tRoof,ru).rgb;rc=mix(ph,rc*g,tall);}else rc*=g;
+          diffuseColor.rgb=rc;fRough=.93;
+        } else facade(diffuseColor.rgb,fRough,fMetal,fEmi);
+        if(abs(uSel-vBid)<.5&&abs(uSelTile-tileId)<.5){diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.52,.10),.45);fEmi+=vec3(.30,.12,.0);}`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=fRough;')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=fMetal;')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal=normalize((viewMatrix*vec4(fN,0.)).xyz);')
+      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );directLight.color*=fSun;'))
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse*=fAO;reflectedLight.indirectSpecular=mix(reflectedLight.indirectSpecular*mix(1.,fAO,.6),fCityC,fCity);')
+      .replace('#include <emissivemap_fragment>', '{vec3 gn=normalize(vWn);float sy=max(vWp.y-vD1.x,0.),lamp=.70+.42*sin(vFuv.x*.21+vD1.w*40.);totalEmissiveRadiance+=fEmi+(diffuseColor.rgb+.05)*glowAt(vWp,gn,.028)*(gn.y>.7?.35:.8)+diffuseColor.rgb*night*(gn.y>.7?vec3(.012,.014,.022):vec3(1.,.74,.46)*.24*lamp*exp(-sy*.085)+vec3(.030,.030,.040));}');
+  };
+  m.customProgramCacheKey = () => 'facade';
+  return m;
+}
+
+export function groundMaterial() {
+  const m = new THREE.MeshStandardMaterial({ roughness: .95, alphaTest: .5 });
+  m.onBeforeCompile = s => {
+    glowU(s); s.uniforms.night = U.night;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp=(modelMatrix*vec4(position,1.)).xyz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWp;uniform float night;uniform sampler2D tDet;uniform vec4 detR;\n${NOISE}${GLOW}`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        vec2 du=(vWp.xz-detR.xy)/detR.z;vec4 dt=texture2D(tDet,du);
+        if(detR.w>.5){vec2 de=min(du,1.-du)*detR.z;float dk=clamp(min(de.x,de.y)/6.,0.,1.);diffuseColor=mix(diffuseColor,dt,dk);}
+        float gd=length(vWp-cameraPosition),gk=1.-smoothstep(12.,70.,gd);
+        diffuseColor.rgb*=.95+.1*vn(vWp.xz*.09);
+        if(gk>0.){vec2 gw=fwidth(vWp.xz);float gb=clamp(1.3-max(gw.x,gw.y)*5.,0.,1.);vec2 gq=mat2(.8,.6,-.6,.8)*vWp.xz;float n=(vn(gq*2.3+3.1)-.5)*gb+(vn(gq*.61)-.5)*.6;diffuseColor.rgb*=1.+n*.16*gk;}`)
+      .replace('#include <emissivemap_fragment>', '{vec3 gv=normalize(vWp-cameraPosition);float gf=pow(1.-abs(gv.y),4.);totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.72,.44)*night*mix(.32,.44,smoothstep(250.,2200.,length(vWp-cameraPosition)))+diffuseColor.rgb*glowAt(vWp,vec3(0.),.03)+.10*gf*glowAt(vWp+vec3(gv.x,0.,gv.z)*22.,vec3(0.),.03);}');
+  };
+  m.customProgramCacheKey = () => 'ground';
+  return m;
+}
+
+export function waterMaterial() {
+  const m = new THREE.MeshStandardMaterial({ color: 0x24424a, roughness: .16, metalness: .25 });
+  m.onBeforeCompile = s => {
+    s.uniforms.time = U.time;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp=(modelMatrix*vec4(position,1.)).xyz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWp;uniform float time;\n${NOISE}
+      vec2 wv(vec2 p,float t){float e=.6;float a=vn(p*.11+t*.22)+.55*vn(p*.29-t*.35)+.28*vn(p*.8+t*.6);float b=vn((p+vec2(e,0))*.11+t*.22)+.55*vn((p+vec2(e,0))*.29-t*.35)+.28*vn((p+vec2(e,0))*.8+t*.6);float c=vn((p+vec2(0,e))*.11+t*.22)+.55*vn((p+vec2(0,e))*.29-t*.35)+.28*vn((p+vec2(0,e))*.8+t*.6);return vec2(a-b,a-c)/e;}`)
+      .replace('#include <normal_fragment_maps>', `float wd=length(vWp-cameraPosition);vec2 wg=wv(vWp.xz,time)*mix(.55,.10,smoothstep(100.,4000.,wd));
+        normal=normalize((viewMatrix*vec4(normalize(vec3(wg.x,1.,wg.y)),0.)).xyz);`);
+  };
+  m.customProgramCacheKey = () => 'water';
+  return m;
+}
+
+export function skyMaterial() {
+  return new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
+    uniforms: { sunDir: U.sunDir, sunCol: U.sunCol, zenith: U.zenith, horizon: U.horizon, night: U.night, time: U.time },
+    vertexShader: 'varying vec3 d;void main(){d=position;vec4 p=projectionMatrix*mat4(mat3(modelViewMatrix))*vec4(position,1.);gl_Position=p.xyww;}',
+    fragmentShader: `varying vec3 d;uniform vec3 sunDir,sunCol,zenith,horizon;uniform float night,time;${NOISE}
+      float fbm(vec2 p){float a=0.,s=.5;for(int i=0;i<5;i++){a+=s*vn(p);p=p*2.03+7.1;s*=.5;}return a;}
+      void main(){vec3 n=normalize(d);float h=max(n.y,0.);vec3 c=mix(horizon,zenith,1.-exp(-h*3.1));
+        float s=max(dot(n,sunDir),0.);c+=sunCol*(pow(s,900.)*14.+pow(s,60.)*.22+pow(s,6.)*.10);
+        if(n.y>.02){vec2 p=n.xz/(n.y+.16)*1.5+time*.002;float f=smoothstep(.50,.82,fbm(p));c=mix(c,mix(vec3(1.),horizon,.35)*(1.-night*.92)*(.72+.4*s),f*.55*smoothstep(.02,.22,n.y));}
+        if(night>.3){vec2 g=floor(n.xz/(n.y+.3)*240.);float t=h21(g);c+=step(.9975,t)*(night-.3)*h*fract(t*911.);}
+        gl_FragColor=vec4(c,1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`
+  });
+}
+
+export function treeMaterial(far) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95, side: far ? THREE.FrontSide : THREE.DoubleSide });
+  m.onBeforeCompile = s => {
+    s.uniforms.uNear = U.near; s.uniforms.time = U.time;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 uNear;uniform float time;varying vec3 vL;varying float vLeaf;varying float vD;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vec3 io=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz;vL=position*vec3(9.)+io;vLeaf=step(color.r,color.g);
+        ${far ? 'if(distance(io.xz,uNear.xy)<uNear.z)transformed*=0.;' : 'transformed.xz+=vLeaf*.012*sin(time*1.3+io.x+position.y*5.);'}
+        vD=distance(io,cameraPosition);`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vL;varying float vLeaf;varying float vD;
+      float h31(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
+      float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x),mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y),mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x),mix(h31(i+vec3(0,1,1)),h31(i+vec3(1,1,1)),f.x),f.y),f.z);}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        if(vLeaf>.5){float l=n3(vL*${far ? '.9' : '3.4'})*.6+n3(vL*${far ? '2.' : '9.'})*.4;${far ? '' : 'if(l<.40&&vD<130.)discard;'}diffuseColor.rgb*=.58+l*.95;}`);
+  };
+  m.customProgramCacheKey = () => 'tree' + (far ? 1 : 0);
+  return m;
+}
+
+// Storefront: glass, door, mullions and a sign band whose text comes from an atlas.
+export function storeMaterial(atlas, cols, rows) {
+  const m = new THREE.MeshStandardMaterial({ roughness: .5 });
+  m.onBeforeCompile = s => {
+    glowU(s); s.uniforms.tAtlas = { value: atlas }; s.uniforms.night = U.night;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 iA;attribute vec3 iC;varying vec3 vP;varying vec4 vA;varying vec3 vC;varying vec3 vWp;varying float vF;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvA=iA;vC=iC;vP=vec3((position.x+.5)*iA.y,position.y,position.z);vF=step(.5,normal.z);vWp=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vP;varying vec4 vA;varying vec3 vC;varying vec3 vWp;varying float vF;uniform sampler2D tAtlas;uniform float night;vec3 sE=vec3(0.);float sR=.55;\n${NOISE}${GLOW}
+      float br(float p,float a,float b,float w){return smoothstep(a-w,a+w,p)-smoothstep(b-w,b+w,p);}`)
+      .replace('#include <color_fragment>', `
+        float w=vA.y,slot=floor(vA.x+.5),kind=vA.z,sd=vA.w;vec2 f=max(fwidth(vP.xy),vec2(1e-4));
+        vec3 frame=mix(vec3(.10,.10,.11),vC*.5,step(.5,sd));vec3 c=frame;
+        float by=2.95,ty=3.75;
+        if(kind>.5&&vP.y<by)discard;
+        if(vP.y<by){
+          float dw=1.05,dx=sd<.5?.35:w-1.4;float n=max(1.,floor(w/1.45));float cx=vP.x/w*n;
+          float g=br(vP.y,.46,2.78,f.y)*br(fract(cx),.035,.965,f.x/w*n)*step(.08,vP.x)*step(vP.x,w-.08);
+          float dr=br(vP.x,dx,dx+dw,f.x);
+          float dg=br(vP.x,dx+.1,dx+dw-.1,f.x)*br(vP.y,.18,2.35,f.y);
+          g=mix(g,dg,dr);
+          float dep=vn(vec2(vP.x*1.7+sd*40.,vP.y*2.3));
+          vec3 inn=mix(vec3(.10,.09,.08),mix(vec3(.62,.50,.36),vC,.35),dep*dep*.8)*(.5+.5*smoothstep(0.,2.4,vP.y));
+          c=mix(frame,inn,g*vF);sR=mix(.5,.12,g);
+          sE+=mix(vec3(1.,.80,.52),vec3(.9,.95,1.),step(.7,sd))*g*vF*(.10+night*(.55+.5*dep));
+        } else if(vP.y<ty){
+          c=vC;float e=br(vP.y,by+.04,ty-.04,f.y)*br(vP.x,.04,w-.04,f.x);c=mix(vC*.6,vC,e);
+          if(slot>=0.&&vF>.5){
+            vec2 q=vec2((vP.x-.12)/(w-.24),(vP.y-by-.06)/(ty-by-.12));
+            if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.){float cc=mod(slot,${cols}.),rr=floor(slot/${cols}.);
+              float asp=(w-.24)/(ty-by-.12),cell=8.;vec2 t=q;t.x=(q.x-.5)*asp/cell+.5;
+              if(t.x>.004&&t.x<.996){float a=textureLod(tAtlas,vec2((cc+t.x)/${cols}.,1.-(rr+1.-t.y)/${rows}.),clamp(log2(max(fwidth(t.x)*512.,1e-3)),0.,4.)).r;
+                vec3 tx=dot(vC,vec3(.35,.5,.15))>.42?vec3(.05,.05,.06):vec3(.97,.96,.92);c=mix(c,tx,a);sE+=(tx*a*.7+vC*.16)*night;}
+              }
+          }
+          sE+=vC*night*.12;
+        } else c=vC*.55;
+        diffuseColor.rgb=c;`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=sR;')
+      .replace('#include <emissivemap_fragment>', '{vec3 gn=normalize(cross(dFdx(vWp),dFdy(vWp)));totalEmissiveRadiance+=sE+diffuseColor.rgb*(glowAt(vWp,gn,.03)*.8+vec3(1.,.74,.46)*night*.16);}');
+  };
+  m.customProgramCacheKey = () => 'store';
+  return m;
+}
+
+// Theater marquee: lit panel with the house name, blade sign above, chasing bulbs on every edge.
+export function marqueeMaterial(atlas, cols, rows) {
+  return new THREE.ShaderMaterial({ uniforms: { tAtlas: { value: atlas }, time: U.time, night: U.night }, vertexShader: `attribute vec4 iA;attribute vec3 iC;attribute vec2 aS;varying vec2 q;varying vec2 vS;varying vec3 vN;flat varying vec4 vA;flat varying vec3 vC;
+    void main(){vA=iA;vC=iC;vN=normal;float w=iA.y;vec3 p=position;p.x=aS.x>.5?p.x+w*.5-.5:p.x*w;vS=aS.x>.5?vec2(1.7,8.):vec2(abs(normal.x)>.5?3.:w,abs(normal.y)>.5?3.:1.7);q=uv;if(aS.x>.5&&abs(normal.x)>.5)vS.x=1.7;gl_Position=projectionMatrix*viewMatrix*modelMatrix*instanceMatrix*vec4(p,1.);if(aS.x>.5)vS.y=-vS.y;}`,
+    fragmentShader: `varying vec2 q;varying vec2 vS;varying vec3 vN;flat varying vec4 vA;flat varying vec3 vC;uniform sampler2D tAtlas;uniform float time,night;
+    float tx(vec2 p,float asp){float k=min(1.,asp/max(vA.z*8.4,.1));vec2 t=vec2((p.x-.5)*asp/8./k+.5,(p.y-.5)/k+.5);p=t;if(vA.x<0.||t.x<.004||t.x>.996||p.y<0.||p.y>1.)return 0.;float cc=mod(vA.x,${cols}.),rr=floor(vA.x/${cols}.);return textureLod(tAtlas,vec2((cc+t.x)/${cols}.,1.-(rr+1.-t.y)/${rows}.),clamp(log2(max(max(fwidth(t.x)*512.,fwidth(t.y)*64.),1e-3)),0.,4.)).r;}
+    void main(){bool blade=vS.y<0.;vec2 S=abs(vS),m=q*S;vec3 c;float lit=.42+.75*night;
+      vec2 e=min(m,S-m);float d=min(e.x,e.y);
+      if(abs(vN.y)>.5&&!blade){if(vN.y>0.){c=vec3(.03);}else{vec2 g=fract(m/.38)-.5;float f=.5+.5*sin(time*5.+floor(m.x/.38)*.7);float a=smoothstep(.75,.35,fwidth(m.x)/.38);c=vec3(.35,.24,.11)*lit+vec3(1.,.80,.45)*mix(.45,smoothstep(.3,.12,length(g))*(.7+.5*f)*1.8,a)*lit;}}
+      else{
+        vec3 base=blade?mix(vC,vec3(.55,.03,.04),.5):vec3(1.,.95,.84);c=base*(blade?.55:1.)*lit;
+        float a=blade?tx(vec2((q.y-.06)/.88,1.-(q.x-.16)/.68),(S.y*.88)/(S.x*.68)):tx(vec2(q.x,(q.y-.2)/.6),S.x/(S.y*.6));
+        c=mix(c,blade?vec3(1.,.93,.72)*1.5*lit:vec3(.05,.02,.02),a);
+        float al=e.x<e.y?m.y:m.x,k=.24;float bi=floor(al/k);vec2 o=vec2(fract(al/k)-.5,(d-.12)/k);float on=step(.34,fract((bi-floor(time*9.))/3.+.01));
+        float near=smoothstep(.8,.35,fwidth(al)/k);float bulb=mix(.55,smoothstep(.42,.18,length(o))*(.25+1.1*on),near);
+        if(d<.24)c=mix(vec3(.30,.05,.04)*lit,vec3(1.,.82,.45)*1.7*lit,bulb);
+      }
+      gl_FragColor=vec4(c,1.);
+      #include <colorspace_fragment>
+    }` });
+}

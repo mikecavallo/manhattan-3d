@@ -1,0 +1,407 @@
+// Tile worker: downloads data blocks, turns city records into meshes, and paints ground textures.
+import earcut from './lib/earcut.js';
+import { lmOf, fixUp } from './landmarks.js';
+import { MON, Kit } from './monuments.js';
+
+const TS = 512, N = 65;                 // tile size in metres, terrain samples per side (8 m)
+const tiles = new Map();                // "i_j" -> parsed tile
+
+self.onmessage = async e => {
+  const m = e.data;
+  try {
+    if (m.t === 'block') await loadBlock(m);
+    else if (m.t === 'near') buildNear(m);
+    else if (m.t === 'paint') paint(m);
+  } catch (err) {
+    self.postMessage({ t: 'error', msg: String(err && err.stack || err), of: m });
+  }
+};
+
+// Shops whose front would sit under hand-built steps stay listed and searchable but are not drawn (width 0).
+function buried(t) {
+  for (const s of t.s) {
+    const r = t.b[s[6]], m = r && MON[r[0] || -1]; if (!m || !m.solid) continue;
+    const a = m.at[2] * Math.PI / 180, C = Math.cos(a), S = Math.sin(a), d = s[4] / 1000, x = t.i * TS + s[2] / 10 + Math.cos(d) - m.at[0], y = t.j * TS + s[3] / 10 + Math.sin(d) - m.at[1], u = x * C + y * S, v = y * C - x * S;
+    if (m.solid.some(q => u > q[0] && u < q[1] && v > q[2] && v < q[3])) s[5] = 0;
+  }
+}
+async function loadBlock(m) {
+  const res = await fetch(m.url);
+  if (!res.ok) throw new Error('HTTP ' + res.status + ' for ' + m.url);
+  const data = JSON.parse(await res.text());
+  self.postMessage({ t: 'bytes', n: m.bytes });
+  for (const k in data) {
+    const t = data[k], [i, j] = k.split('_').map(Number);
+    const h = new Float32Array(N * N);
+    for (let r = 0; r < N; r++) { let v = 0; for (let c = 0; c < N; c++) { v += t.h[r * N + c]; h[r * N + c] = v / 10; } }
+    t.h = h; t.i = i; t.j = j;
+    if (t.b) { fixUp(t.b); if (t.s) buried(t); }
+    if (t.g) { t.g = Int32Array.from(t.g); decodeIndex(t); }
+    tiles.set(k, t);
+    const tr = [];
+    const keep = b => { for (const a of Object.values(b)) if (a && a.buffer) tr.push(a.buffer); return b; };
+    const out = { t: 'tile', k, i, j, h: h.slice(), b: t.b || null, s: t.s || null, v: t.v || null, core: !!(t.b || t.l.road) };
+    if (t.g) { t.mask = streetMask(t); out.far = keep(buildings(t, true)); out.fronts = fronts(t); tr.push(out.fronts.buffer); }
+    if (t.c) out.ctx = keep(context(t));
+    out.shore = keep(shore(t));
+    const w = inner(t); if (w) out.water = keep(w);
+    if (t.t) { out.trees = Float32Array.from(t.t); tr.push(out.trees.buffer); }
+    if (t.f) { out.furn = Float32Array.from(t.f); tr.push(out.furn.buffer); }
+    if (t.g) { out.solid = solid(t); tr.push(out.solid.buffer); }
+    tr.push(out.h.buffer);
+    self.postMessage(out, tr);
+  }
+  self.postMessage({ t: 'blockdone', id: m.id });
+}
+
+function buildNear(m) {
+  const t = tiles.get(m.k); if (!t || !t.g) return;
+  const g = buildings(t, false);
+  self.postMessage({ t: 'near', k: m.k, g }, Object.values(g).filter(a => a.buffer).map(a => a.buffer));
+}
+
+const hAt = (t, x, y) => {
+  let a = x / 8, b = y / 8;
+  a = a < 0 ? 0 : a > 63.999 ? 63.999 : a; b = b < 0 ? 0 : b > 63.999 ? 63.999 : b;
+  const i = a | 0, j = b | 0, u = a - i, v = b - j, h = t.h, k = j * N + i;
+  return h[k] * (1 - u) * (1 - v) + h[k + 1] * u * (1 - v) + h[k + N] * (1 - u) * v + h[k + N + 1] * u * v;
+};
+
+// Walk the packed geometry once to find where each building starts.
+function decodeIndex(t) {
+  const g = t.g, off = new Int32Array(t.b.length); let p = 0;
+  for (let b = 0; b < off.length; b++) {
+    off[b] = p; let np = g[p++];
+    while (np--) {
+      const s = g[p++]; let nr = g[p++]; if (!s) p++;
+      while (nr--) { const n = g[p++]; p += n * (s ? 4 : 3); }
+    }
+  }
+  t.off = off;
+}
+
+class Buf {
+  constructor() { this.p = []; this.n = []; this.u = []; this.b = []; this.i = []; this.c = 0; }
+  v(x, y, z, nx, ny, nz, u, l, b) { this.p.push(x, z, -y); this.n.push(nx * 127, nz * 127, -ny * 127); this.u.push(u, l); this.b.push(b); return this.c++; }
+  done() {
+    return { pos: new Float32Array(this.p), nor: Int8Array.from(this.n), uv: new Float32Array(this.u), bid: Uint16Array.from(this.b), idx: new Uint32Array(this.i) };
+  }
+}
+
+function simplify(P, tol) {           // Douglas-Peucker on a closed ring of [x,y,z,w]
+  if (P.length < 5) return P;
+  let far = 0, fd = 0;
+  for (let i = 1; i < P.length; i++) { const d = (P[i][0] - P[0][0]) ** 2 + (P[i][1] - P[0][1]) ** 2; if (d > fd) { fd = d; far = i; } }
+  const Q = [...P, P[0]], keep = new Uint8Array(Q.length); keep[0] = keep[far] = keep[Q.length - 1] = 1;
+  const st = [[0, far], [far, Q.length - 1]];
+  while (st.length) {
+    const [a, b] = st.pop(), A = Q[a], B = Q[b], dx = B[0] - A[0], dy = B[1] - A[1], L = Math.hypot(dx, dy) || 1e-6;
+    let m = tol, mi = -1;
+    for (let i = a + 1; i < b; i++) { const d = Math.abs((Q[i][0] - A[0]) * dy - (Q[i][1] - A[1]) * dx) / L; if (d > m) { m = d; mi = i; } }
+    if (mi > 0) { keep[mi] = 1; st.push([a, mi], [mi, b]); }
+  }
+  const o = P.filter((_, i) => keep[i]);
+  return o.length < 3 ? P : o;
+}
+const area2 = R => { let a = 0; for (let i = 0, j = R.length - 1; i < R.length; j = i++) a += R[j][0] * R[i][1] - R[i][0] * R[j][1]; return a / 2; };
+
+function buildings(t, far) {
+  const B = new Buf(), g = t.g;
+  for (let b = 0; b < t.b.length; b++) {
+    let p = t.off[b], np = g[p++], px = 0, py = 0;
+    const parts = [];
+    while (np--) {
+      const s = g[p++]; let nr = g[p++]; const zt = s ? 0 : g[p++] / 10, rings = [];
+      while (nr--) {
+        const n = g[p++], R = [];
+        for (let k = 0; k < n; k++) { px += g[p++]; py += g[p++]; const z = s ? g[p++] / 10 : zt; R.push([px / 20, py / 20, z, g[p++]]); }
+        rings.push(R);
+      }
+      parts.push({ s, zt, rings });
+    }
+    const big = parts.length > 1, rec = t.b[b], lm = lmOf(rec), mon = lm && MON[rec[0] || -1], e = rec[8] / 10;
+    const kit = lm && new Kit(B, b, mon ? mon.at[0] - t.i * TS : rec[16], mon ? mon.at[1] - t.j * TS : rec[17], e, mon ? mon.at[2] : -28.9, far);
+    if (lm) lm.kit = kit;
+    for (const q of parts) {
+      let rings = q.rings;
+      if (mon && mon.drop) { let z = -1e9, x = 0, y = 0; for (const v of rings[0]) { z = Math.max(z, v[2] - e); x += v[0]; y += v[1]; } const c = kit.inv(x / rings[0].length, y / rings[0].length), n = mon.drop(z, c[0], c[1], Math.abs(area2(rings[0]))); if (n === true) continue; if (n > 0) for (const v of rings[0]) v[2] = Math.min(v[2], e + n); }
+      if (far && !lm) {
+        const a = Math.abs(area2(rings[0]));
+        if (big && a < 30 && q.zt < 60) continue;
+        if (!q.s) rings = rings.filter((r, i) => !i || Math.abs(area2(r)) > 60).map(r => simplify(r, q.zt > 120 ? .7 : 1.1));
+      }
+      for (const R of rings) wall(B, t, R, b, far, big);
+      roof(B, rings, b, q.s, lm, rec[9]);
+      if (lm && !q.s && !far && lm.f[0].kind < 8.5) coping(B, rings[0], b, lm);
+    }
+    if (mon) mon.make(kit, hAt, t);
+  }
+  return B.done();
+}
+
+// Which walls look onto a street or plaza: sample the paved surface just outside the wall.
+function streetMask(t) {
+  if (!t.l.walk && !t.l.road) return null;
+  const c = new OffscreenCanvas(TS, TS), x = c.getContext('2d', { willReadFrequently: true });
+  for (const n of ['walk', 'road', 'plaza']) { if (!t.l[n]) continue; x.beginPath(); for (const poly of t.l[n]) for (const r of poly) { let a = r[0], b = r[1]; x.moveTo(a / 10, b / 10); for (let i = 2; i < r.length; i += 2) { a += r[i]; b += r[i + 1]; x.lineTo(a / 10, b / 10); } x.closePath(); } x.fill('evenodd'); }
+  const d = x.getImageData(0, 0, TS, TS).data, o = new Uint8Array(TS * TS); for (let i = 0; i < o.length; i++) o[i] = d[i * 4 + 3] > 110 ? 1 : 0; return o;
+}
+function facesStreet(t, a, c, nx, ny) {
+  const m = t.mask; if (!m) return false; let n = 0;
+  for (const s of [.25, .5, .75]) for (const d of [1.6, 3.2, 5, 6.8]) { const x = Math.floor(a[0] + (c[0] - a[0]) * s + nx * d), y = Math.floor(a[1] + (c[1] - a[1]) * s + ny * d); if (m[(y < 0 ? 0 : y > 511 ? 511 : y) * TS + (x < 0 ? 0 : x > 511 ? 511 : x)]) { n++; break; } }
+  return n > 1;
+}
+function fronts(t) { // [building, middle x, y, outward x, y, length, foot, top] per street-facing wall
+  const o = [], g = t.g;
+  for (let b = 0; b < t.b.length; b++) {
+    let p = t.off[b], np = g[p++], px = 0, py = 0;
+    while (np--) {
+      const s = g[p++]; let nr = g[p++]; const zt = s ? 0 : g[p++] / 10;
+      while (nr--) {
+        const n = g[p++], R = []; for (let k = 0; k < n; k++) { px += g[p++]; py += g[p++]; const z = s ? g[p++] / 10 : zt; R.push([px / 20, py / 20, z, g[p++]]); }
+        if (!s) R.forEach((a, i) => { const c = R[(i + 1) % n], dx = c[0] - a[0], dy = c[1] - a[1], L = Math.hypot(dx, dy); if (a[3] !== 0 || L < 4.5) return; const nx = dy / L, ny = -dx / L; if (facesStreet(t, a, c, nx, ny)) o.push(b, (a[0] + c[0]) / 2, (a[1] + c[1]) / 2, nx, ny, L, hAt(t, (a[0] + c[0]) / 2, (a[1] + c[1]) / 2), zt); });
+      }
+    }
+  }
+  return new Float32Array(o);
+}
+
+// Cornice outline: distance out from the wall, height from its top, both in metres.
+const CORN = [[0, -1.02], [.09, -1.0], [.09, -.62], [.17, -.56], [.44, -.27], [.60, -.21], [.62, -.03], [.0, .05]];
+function cornice(B, a, c, nx, ny, L, b, k, e0, e1) {
+  const tx = (c[0] - a[0]) / L, ty = (c[1] - a[1]) / L, n = CORN.length, z = a[2], P = CORN.map(q => [q[0] * k, q[1] * k]);
+  const at = (end, q) => end ? [c[0] + nx * q[0] + tx * e1 * q[0], c[1] + ny * q[0] + ty * e1 * q[0], z + q[1]] : [a[0] + nx * q[0] - tx * e0 * q[0], a[1] + ny * q[0] - ty * e0 * q[0], z + q[1]];
+  for (let i = 0; i + 1 < n; i++) {
+    const q = P[i], r = P[i + 1], du = r[0] - q[0], dv = r[1] - q[1], l = Math.hypot(du, dv) || 1, o = dv / l, w = -du / l, A = at(0, q), C = at(1, q), D = at(1, r), E = at(0, r), v0 = i / (n - 1), v1 = (i + 1) / (n - 1), j = B.v(...A, nx * o, ny * o, w, -10, v0, b);
+    B.v(...C, nx * o, ny * o, w, -10 - L, v0, b); B.v(...D, nx * o, ny * o, w, -10 - L, v1, b); B.v(...E, nx * o, ny * o, w, -10, v1, b); B.i.push(j, j + 1, j + 2, j, j + 2, j + 3);
+  }
+  for (const s of [0, 1]) { const d = s ? 1 : -1, j = B.c; for (const q of P) B.v(...at(s, q), tx * d, ty * d, 0, -10, .1, b); for (let i = 1; i + 1 < n; i++) s ? B.i.push(j, j + i + 1, j + i) : B.i.push(j, j + i, j + i + 1); }
+}
+
+function wall(B, t, R, b, far, big) {
+  const F = R.map((a, i) => { const c = R[(i + 1) % R.length], dx = c[0] - a[0], dy = c[1] - a[1], L = Math.hypot(dx, dy); return a[3] >= 0 && L >= .04 && facesStreet(t, a, c, dy / L, -dx / L); });
+  const r = t.b[b], lm = lmOf(r), trim = !lm && !far && r[9] < 4 && r[5] > 2 && r[4] < 1945 && r[7] > 85, seed = ((r[0] || b * 7919) * .61803) % 1, ck = (r[9] === 3 ? 1.25 : r[9] === 1 ? .9 : 1) * (.8 + .5 * (seed * 7.7 % 1));
+  for (let i = 0; i < R.length; i++) {
+    const a = R[i], c = R[(i + 1) % R.length]; if (a[3] < 0) continue;
+    const dx = c[0] - a[0], dy = c[1] - a[1], L = Math.hypot(dx, dy); if (L < .04) continue;
+    const base0 = a[3] ? a[3] / 10 : hAt(t, a[0], a[1]) - .6, base1 = a[3] ? a[3] / 10 : hAt(t, c[0], c[1]) - .6;
+    if (a[2] - base0 < .02 && c[2] - base1 < .02) continue;
+    const nx = dy / L, ny = -dx / L;
+    let f = F[i] ? -L : a[3] && !big && !lm && t.b[b][9] < 5 ? L + 1e4 : L; // sign and offset tell the shader: street front, lot line, or neither
+    if (lm && lm.pick) { const q = lm.kit.inv((a[0] + c[0]) / 2, (a[1] + c[1]) / 2), n = lm.kit.dir(nx, ny), v = lm.pick(n[0], n[1], q[0], q[1], Math.max(a[2], c[2]) - r[8] / 10); if (v) f += Math.sign(f) * 2e4 * v; }
+    const k = B.v(a[0], a[1], Math.min(base0, a[2]), nx, ny, 0, 0, f, b);
+    B.v(c[0], c[1], Math.min(base1, c[2]), nx, ny, 0, L, f, b); B.v(c[0], c[1], c[2], nx, ny, 0, L, f, b); B.v(a[0], a[1], a[2], nx, ny, 0, 0, f, b);
+    if (trim && F[i] && L > 2.2 && Math.abs(a[2] - r[8] / 10 - r[7] / 10) < 1.6 && Math.abs(a[2] - c[2]) < .1) { const n = R.length, turn = (j, m) => { const u = R[(j + n) % n], v = R[(j + 1 + n) % n], w = R[(m + 1 + n) % n]; return (v[0] - u[0]) * (w[1] - v[1]) - (v[1] - u[1]) * (w[0] - v[0]) > 1 ? 1 : 0; }; cornice(B, a, c, nx, ny, L, b, ck, F[(i - 1 + n) % n] ? turn(i - 1, i) : 0, F[(i + 1) % n] ? turn(i, i + 1) : 0); }
+    B.i.push(k, k + 1, k + 2, k, k + 2, k + 3);
+  }
+}
+
+// A stone band capping every setback of a landmark, so windows never run into the roof edge.
+function coping(B, R, b, lm) {
+  const c = lm.f[lm.f.length - 1], g = c.base > 4.5 && c.base < 6.5 && c.kind !== 6 ? .35 : 1.15, col = c.c, u = -(100 + (c.mat === 5 ? 11 : c.mat === 4 ? 5 : c.mat < 2 ? 6 : 0)), n = R.length, o = .16;
+  for (let i = 0; i < n; i++) {
+    const a = R[i], d = R[(i + 1) % n], dx = d[0] - a[0], dy = d[1] - a[1], L = Math.hypot(dx, dy); if (a[3] < 0 || L < .5 || a[3] && a[2] - a[3] / 10 < 2.5) continue;
+    const nx = dy / L, ny = -dx / L, z = a[2], P = [[0, -g], [o, -g], [o, .12], [-.35, .12]];
+    for (let j = 0; j < 3; j++) { const p = P[j], q = P[j + 1], w = q[0] - p[0], h = q[1] - p[1], l = Math.hypot(w, h), ux = nx * h / l, uy = ny * h / l, uz = -w / l, k = B.v(a[0] + nx * p[0], a[1] + ny * p[0], z + p[1], ux, uy, uz, u, col, b); B.v(d[0] + nx * p[0], d[1] + ny * p[0], z + p[1], ux, uy, uz, u, col, b); B.v(d[0] + nx * q[0], d[1] + ny * q[0], z + q[1], ux, uy, uz, u, col, b); B.v(a[0] + nx * q[0], a[1] + ny * q[0], z + q[1], ux, uy, uz, u, col, b); B.i.push(k, k + 1, k + 2, k, k + 2, k + 3); }
+  }
+}
+
+function roof(B, rings, b, sloped, lm, style) {
+  const f = [], ho = []; let nx = 0, ny = 0, nz = 0;
+  rings.forEach((r, i) => { if (i) ho.push(f.length / 2); for (const v of r) f.push(v[0], v[1]); });
+  if (sloped) {
+    const r = rings[0];
+    for (let i = 0; i < r.length; i++) { const a = r[i], c = r[(i + 1) % r.length]; nx += (a[1] - c[1]) * (a[2] + c[2]); ny += (a[2] - c[2]) * (a[0] + c[0]); nz += (a[0] - c[0]) * (a[1] + c[1]); }
+    const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l; if (nz < 0) { nx = -nx; ny = -ny; nz = -nz; }
+  } else nz = 1;
+  // steep glass goes on as facade; sloping landmark roofs get their own material
+  const sl = sloped && lm && (nz < .62 ? lm.steep : lm.slope), gl = sloped && nz < .8 && !sl && (lm ? lm.f[0].base === 5 : style === 5 || style === 6), hl = Math.hypot(nx, ny) || 1, tx = -ny / hl, ty = nx / hl; let u0 = 1e9, u1 = -1e9;
+  if (gl) for (const v of rings[0]) { const u = v[0] * tx + v[1] * ty; u0 = Math.min(u0, u); u1 = Math.max(u1, u); }
+  let k0 = B.c;
+  for (const r of rings) for (const v of r) gl ? B.v(v[0], v[1], v[2], nx, ny, nz, v[0] * tx + v[1] * ty - u0, u1 - u0, b) : sl ? B.v(v[0], v[1], v[2], nx, ny, nz, -(100 + sl[0]), sl[1], b) : B.v(v[0], v[1], v[2], nx, ny, nz, -1, 0, b);
+  let tri = earcut(f, ho);
+  if (!tri.length && f.length === 6) tri = [0, 1, 2];
+  for (let i = 0; i < tri.length; i += 3) {
+    const a = tri[i], c = tri[i + 1], d = tri[i + 2];
+    const cr = (f[c * 2] - f[a * 2]) * (f[d * 2 + 1] - f[a * 2 + 1]) - (f[c * 2 + 1] - f[a * 2 + 1]) * (f[d * 2] - f[a * 2]);
+    if (cr >= 0) B.i.push(k0 + a, k0 + c, k0 + d); else B.i.push(k0 + a, k0 + d, k0 + c);
+  }
+}
+
+// Neighbouring boroughs and New Jersey: plain massing only.
+function context(t) {
+  const c = t.c, P = [], NN = [], I = [], C = []; let p = 0, n = 0;
+  const put = (x, y, z, a, b, d, s) => { P.push(x, z, -y); NN.push(a * 127, d * 127, -b * 127); C.push(s, s, s); return n++; };
+  while (p < c.length) {
+    const h = c[p++], m = c[p++], R = []; let x = 0, y = 0;
+    for (let i = 0; i < m; i++) { x += c[p++]; y += c[p++]; R.push([x / 2, y / 2]); }
+    const g = hAt(t, R[0][0], R[0][1]), z = g + h, s = 150 + ((x * 31 + y * 17) & 63), f = R.flat();
+    for (let i = 0; i < m; i++) {
+      const a = R[i], b = R[(i + 1) % m], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, k = n;
+      put(...a, g - 3, dy / L, -dx / L, 0, s); put(...b, g - 3, dy / L, -dx / L, 0, s); put(...b, z, dy / L, -dx / L, 0, s); put(...a, z, dy / L, -dx / L, 0, s);
+      I.push(k, k + 1, k + 2, k, k + 2, k + 3);
+    }
+    const k = n; for (const a of R) put(...a, z, 0, 0, 1, s - 22);
+    const tr = earcut(f); for (let i = 0; i < tr.length; i += 3) {
+      const [a, b, d] = [tr[i], tr[i + 1], tr[i + 2]];
+      const cr = (R[b][0] - R[a][0]) * (R[d][1] - R[a][1]) - (R[b][1] - R[a][1]) * (R[d][0] - R[a][0]);
+      cr > 0 ? I.push(k + a, k + b, k + d) : I.push(k + a, k + d, k + b);
+    }
+  }
+  return { pos: new Float32Array(P), nor: Int8Array.from(NN), col: Uint8Array.from(C), idx: new Uint32Array(I) };
+}
+
+const ring = r => { const o = []; let x = 0, y = 0; for (let i = 0; i < r.length; i += 2) { x += r[i]; y += r[i + 1]; o.push([x / 10, y / 10]); } return o; };
+
+// Vertical bulkhead where land meets water, so the island has an edge.
+function shore(t) {
+  const P = [], I = []; let n = 0;
+  const edge = v => v < -.6 || v > TS + .6;
+  for (const poly of t.l.land || []) for (const r of poly) {
+    const R = ring(r);
+    for (let i = 0; i < R.length; i++) {
+      const a = R[i], b = R[(i + 1) % R.length];
+      if ((edge(a[0]) && Math.abs(a[0] - b[0]) < .3) || (edge(a[1]) && Math.abs(a[1] - b[1]) < .3)) continue;
+      P.push(a[0], -4, -a[1], b[0], -4, -b[1], b[0], hAt(t, ...b) + .05, -b[1], a[0], hAt(t, ...a) + .05, -a[1]);
+      I.push(n, n + 1, n + 2, n, n + 2, n + 3); n += 4;
+    }
+  }
+  return { pos: new Float32Array(P), idx: new Uint32Array(I) };
+}
+
+// Lakes, reservoir, pools and fountains sit in cut-outs of the terrain.
+function inner(t) {
+  const P = [], I = [], S = [], SI = []; let n = 0, sn = 0;
+  const all = [...(t.l.water || []), ...(t.l.pool || [])], lev = [...(t.wl || []), ...(t.pl || [])];
+  for (let q = 0; q < all.length; q++) {
+    const Rs = all[q].map(ring), lv = lev[q] / 10;
+    const f = [], ho = []; Rs.forEach((r, i) => { if (i) ho.push(f.length / 2); for (const v of r) f.push(...v); });
+    for (let i = 0; i < f.length; i += 2) P.push(f[i], lv, -f[i + 1]);
+    const tr = earcut(f, ho);
+    for (let i = 0; i < tr.length; i += 3) {
+      const [a, b, c] = [tr[i], tr[i + 1], tr[i + 2]];
+      const cr = (f[b * 2] - f[a * 2]) * (f[c * 2 + 1] - f[a * 2 + 1]) - (f[b * 2 + 1] - f[a * 2 + 1]) * (f[c * 2] - f[a * 2]);
+      cr > 0 ? I.push(n + a, n + b, n + c) : I.push(n + a, n + c, n + b);
+    }
+    n += f.length / 2;
+    for (const R of Rs) for (let i = 0; i < R.length; i++) {
+      const a = R[i], b = R[(i + 1) % R.length];
+      if ((a[0] < 0 && b[0] < 0) || (a[0] > TS && b[0] > TS) || (a[1] < 0 && b[1] < 0) || (a[1] > TS && b[1] > TS)) continue;
+      S.push(a[0], lv - .3, -a[1], b[0], lv - .3, -b[1], b[0], hAt(t, ...b) + .04, -b[1], a[0], hAt(t, ...a) + .04, -a[1]);
+      SI.push(sn, sn + 1, sn + 2, sn, sn + 2, sn + 3); sn += 4;
+    }
+  }
+  return n ? { pos: new Float32Array(P), idx: new Uint32Array(I), spos: new Float32Array(S), sidx: new Uint32Array(SI) } : null;
+}
+
+// 1 m occupancy grid so you cannot walk through walls.
+function solid(t) {
+  const c = new OffscreenCanvas(TS, TS), x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#000';
+  const g = t.g;
+  for (let b = 0; b < t.b.length; b++) {
+    const lm = lmOf(t.b[b]), mon = lm && MON[t.b[b][0] || -1];
+    if (mon && mon.solid) { const a = mon.at[2] * Math.PI / 180, C = Math.cos(a), S = Math.sin(a), ox = mon.at[0] - t.i * TS, oy = mon.at[1] - t.j * TS; for (const [x0, x1, y0, y1] of mon.solid) { x.beginPath(); for (const [u, v] of [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]) x.lineTo(ox + u * C - v * S, oy + u * S + v * C); x.fill(); } }
+    if (lm && lm.open) continue; // you can walk through the Washington Square Arch
+    let p = t.off[b], np = g[p++], px = 0, py = 0; const e = t.b[b][8] / 10;
+    while (np--) {
+      const s = g[p++]; let nr = g[p++]; if (!s) p++;
+      x.beginPath(); let low = false;
+      while (nr--) {
+        const n = g[p++];
+        for (let k = 0; k < n; k++) { px += g[p++]; py += g[p++]; if (s) p++; const w = g[p++]; if (w === 0 || (w > 0 && w / 10 < e + 3)) low = true; k ? x.lineTo(px / 20, py / 20) : x.moveTo(px / 20, py / 20); }
+        x.closePath();
+      }
+      if (low) x.fill('evenodd');
+    }
+  }
+  const d = x.getImageData(0, 0, TS, TS).data, o = new Uint8Array(TS * TS);
+  for (let i = 0; i < o.length; i++) o[i] = d[i * 4 + 3] > 110 ? 1 : 0;
+  return o;
+}
+
+/* ---------- ground painting ---------- */
+const COL = { land: '#8d877c', ctx: '#8b897f', park: '#5f7a43', grass: '#6c8a4a', wood: '#4d6838', lot: '#6a6967', rail: '#6f675c', turf: '#5d8a48', court: '#4f7a72', play: '#a08a72', sand: '#cbb98e', rock: '#8c8780', plaza: '#a8a297', walk: '#b1aca2', road: '#4f4e4d' };
+
+function paint(m) {
+  const t = tiles.get(m.k); if (!t) return;
+  const S = m.size, sub = m.sub || [0, 0, TS], c = new OffscreenCanvas(S, S), x = c.getContext('2d'), k = S / sub[2], hi = S >= 1024, core = !!t.l.road || !!t.b;
+  x.setTransform(k, 0, 0, -k, -sub[0] * k, S + sub[1] * k); x.lineJoin = 'round';
+  const path = P => { x.beginPath(); for (const poly of P) for (const r of poly) { let a = r[0], b = r[1]; x.moveTo(a / 10, b / 10); for (let i = 2; i < r.length; i += 2) { a += r[i]; b += r[i + 1]; x.lineTo(a / 10, b / 10); } x.closePath(); } };
+  const fill = (n, s) => { const P = t.l[n]; if (!P) return false; path(P); x.fillStyle = s || COL[n]; x.fill('evenodd'); return true; };
+  fill('land', core ? COL.land : COL.ctx);
+  for (const n of ['park', 'grass', 'wood', 'lot', 'rail', 'sand', 'rock']) fill(n);
+  if (hi) speckle(x, t, ['park', 'grass', 'wood'], S);
+  const line = (l, w, s, dash) => { x.beginPath(); let a = l[4], b = l[5]; x.moveTo(a / 10, b / 10); for (let i = 6; i < l.length; i += 2) { a += l[i]; b += l[i + 1]; x.lineTo(a / 10, b / 10); } x.lineWidth = w; x.strokeStyle = s; x.setLineDash(dash || []); x.stroke(); };
+  const L = t.ln || [];
+  x.lineCap = 'round';
+  for (const l of L) if (l[0] === 7) line(l, l[1] / 10, '#9a8768');
+  for (const l of L) if (l[0] === 6) { line(l, 3, '#6b6259'); if (hi) { x.lineCap = 'butt'; line(l, 2.5, '#4f463d', [.35, .5]); x.lineCap = 'round'; line(l, 1.7, '#8f8f92'); line(l, 1.45, '#5d554c'); } }
+  for (const l of L) if (l[0] === 0) line(l, l[1] / 10, '#a9a294');
+  for (const l of L) if (l[0] === 1) { line(l, l[1] / 10, '#99938a'); if (hi) { x.lineCap = 'butt'; line(l, l[1] / 10, '#7f7a72', [.12, .28]); x.lineCap = 'round'; } }
+  for (const l of L) if (l[0] === 5) line(l, l[1] / 10, '#6c6c6c');
+  for (const n of ['play', 'turf', 'court']) if (fill(n) && hi && n !== 'play') { x.save(); x.clip('evenodd'); x.setLineDash([]); x.lineWidth = .5; x.strokeStyle = 'rgba(245,245,240,.8)'; x.stroke(); x.restore(); }
+  fill('plaza');
+  if (fill('walk') && hi) { flags(x, t, 'walk'); }
+  if (t.l.plaza && hi) flags(x, t, 'plaza');
+  // curb line, then roadway
+  if (t.l.road) {
+    path(t.l.road); x.setLineDash([]); if (hi) { x.lineWidth = .36; x.strokeStyle = '#c9c4ba'; x.stroke(); }
+    x.fillStyle = COL.road; x.fill('evenodd');
+    if (hi) { x.save(); x.clip('evenodd'); wear(x, t); marks(x, t, L, line); x.restore(); }
+  }
+  for (const l of L) if (l[0] === 2) { x.lineCap = 'butt'; line(l, l[1] / 10, core && t.l.road ? '#5b7f55' : '#8d8d86'); if (hi) line(l, .12, '#e8e6dd', [1.2, 2.4]); }
+  x.globalCompositeOperation = 'destination-out'; fill('water', '#000'); fill('pool', '#000');
+  // keep a strict land mask so the shoreline can be cut out exactly
+  if (t.l.land) { x.globalCompositeOperation = 'destination-in'; path(t.l.land); x.fillStyle = '#000'; x.fill('evenodd'); }
+  const bmp = c.transferToImageBitmap();
+  self.postMessage({ t: m.sub ? 'detail' : 'paint', k: m.k, size: S, sub: m.sub, bmp }, [bmp]);
+}
+function rnd(s) { return () => (s = (s * 16807) % 2147483647) / 2147483647; }
+function speckle(x, t, names, S) {
+  const r = rnd((t.i + 40) * 977 + (t.j + 60) * 131 + 7);
+  for (const n of names) {
+    if (!t.l[n]) continue;
+    x.save(); x.beginPath(); for (const p of t.l[n]) for (const q of p) { let a = q[0], b = q[1]; x.moveTo(a / 10, b / 10); for (let i = 2; i < q.length; i += 2) { a += q[i]; b += q[i + 1]; x.lineTo(a / 10, b / 10); } x.closePath(); }
+    x.clip('evenodd');
+    for (let i = 0; i < 2200; i++) { const v = r(); x.fillStyle = v < .4 ? 'rgba(70,92,40,.16)' : v < .75 ? 'rgba(150,165,95,.13)' : 'rgba(120,100,70,.12)'; x.beginPath(); x.ellipse(r() * TS, r() * TS, 1 + r() * 6, 1 + r() * 4, r() * 3, 0, 7); x.fill(); }
+    x.restore();
+  }
+}
+// Sidewalk flags: 1.5 m squares aligned with the Manhattan grid (29 degrees).
+function flags(x, t, n) {
+  x.save(); x.beginPath(); for (const p of t.l[n]) for (const q of p) { let a = q[0], b = q[1]; x.moveTo(a / 10, b / 10); for (let i = 2; i < q.length; i += 2) { a += q[i]; b += q[i + 1]; x.lineTo(a / 10, b / 10); } x.closePath(); }
+  x.clip('evenodd');
+  const r = rnd((t.i + 40) * 313 + (t.j + 60) * 71 + 3);
+  for (let i = 0; i < 1400; i++) { x.fillStyle = r() < .5 ? 'rgba(60,55,50,.07)' : 'rgba(235,230,220,.09)'; x.beginPath(); x.ellipse(r() * TS, r() * TS, 1 + r() * 5, .6 + r() * 3, r() * 3, 0, 7); x.fill(); }
+  const a = -29 * Math.PI / 180; x.translate(256, 256); x.rotate(a); x.beginPath();
+  for (let v = -372; v < 372; v += 1.52) { x.moveTo(v, -372); x.lineTo(v, 372); x.moveTo(-372, v); x.lineTo(372, v); }
+  x.setLineDash([]); x.lineWidth = .07; x.strokeStyle = 'rgba(70,66,60,.5)'; x.stroke(); x.restore();
+}
+function wear(x, t) {
+  const r = rnd((t.i + 40) * 733 + (t.j + 60) * 59 + 11);
+  for (let i = 0; i < 1500; i++) {
+    const v = r(), X = r() * TS, Y = r() * TS;
+    if (v < .8) { x.fillStyle = v < .4 ? 'rgba(20,20,22,.10)' : 'rgba(150,150,150,.07)'; x.beginPath(); x.ellipse(X, Y, 1 + r() * 8, .4 + r() * 1.2, -.506 + (r() < .5 ? 1.571 : 0), 0, 7); x.fill(); }
+    else if (v < .9) { x.save(); x.translate(X, Y); x.rotate(-.506); x.fillStyle = 'rgba(32,33,36,.55)'; x.fillRect(0, 0, 1 + r() * 4, 1 + r() * 2.5); x.restore(); }
+    else { x.fillStyle = '#35363a'; x.beginPath(); x.arc(X, Y, .36, 0, 7); x.fill(); }
+  }
+}
+function offset(l, d) { // shifted copy of a delta-coded line
+  const P = []; let a = l[4], b = l[5]; P.push([a, b]); for (let i = 6; i < l.length; i += 2) { a += l[i]; b += l[i + 1]; P.push([a, b]); }
+  const o = [l[0], l[1], l[2], l[3]]; let px = 0, py = 0;
+  P.forEach((p, i) => { const q = P[Math.max(0, i - 1)], s = P[Math.min(P.length - 1, i + 1)], dx = s[0] - q[0], dy = s[1] - q[1], L = Math.hypot(dx, dy) || 1, X = p[0] - dy / L * d * 10, Y = p[1] + dx / L * d * 10; o.push(X - px, Y - py); px = X; py = Y; });
+  return o;
+}
+function marks(x, t, L, line) {
+  x.lineCap = 'butt';
+  const cross = []; for (const l of L) if (l[0] === 3) { let X = l[4], Y = l[5]; for (let i = 6; i < l.length; i += 2) { X += l[i] / 2; Y += l[i + 1] / 2; } cross.push([X / 10, Y / 10]); }
+  for (const l of L) {
+    if (l[0] !== 4) continue;
+    const n = l[2], ow = l[3];
+    if (ow) { for (let i = 1; i < n; i++) line(offset(l, (i - n / 2) * 3.2), .13, 'rgba(236,234,226,.85)', [3, 9]); }
+    else if (n > 1) { for (const s of [-.14, .14]) line(offset(l, s), .11, '#d8a92c'); const h = n >> 1; for (let i = 1; i < h; i++) for (const s of [-1, 1]) line(offset(l, s * i * 3.2), .13, 'rgba(236,234,226,.85)', [3, 9]); }
+  }
+  // blank the intersection side of each crosswalk, then lay the zebra bars
+  for (const l of L) if (l[0] === 3) line(l, 4.4, COL.road);
+  for (const l of L) if (l[0] === 3) line(l, 3, 'rgba(232,230,222,.9)', [.55, .6]);
+}
