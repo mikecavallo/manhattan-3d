@@ -6,7 +6,7 @@ export const U = {               // uniforms shared by every material
   time: { value: 0 }, night: { value: 0 }, sel: { value: -1 }, selTile: { value: -1 },
   sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color() },
   zenith: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, near: { value: new THREE.Vector4(0, 0, 0, 0) },
-  tGlow: { value: blackTex() }, glowR: { value: new THREE.Vector4(0, 0, 1, 1) }, glowK: { value: 0 }, glowY: { value: 0 }
+  tDyn: { value: null }, dynM: { value: new THREE.Matrix4() }, dynP: { value: new THREE.Vector4() }, tGlow: { value: blackTex() }, glowR: { value: new THREE.Vector4(0, 0, 1, 1) }, glowK: { value: 0 }, glowY: { value: 0 }
 };
 function blackTex() { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); t.needsUpdate = true; return t; }
 
@@ -21,7 +21,14 @@ uniform sampler2D tGlow;uniform vec4 glowR;uniform float glowK,glowY;
 vec3 glowAt(vec3 p,vec3 n,float reach){if(glowK<=0.)return vec3(0.);vec2 u=(p.xz+n.xz*7.-glowR.xy)/glowR.zw;if(u.x<=0.||u.x>=1.||u.y<=0.||u.y>=1.)return vec3(0.);
   vec3 e=min(texture2D(tGlow,u).rgb,vec3(.97));return 1.2*e/(1.-e)*glowK*exp(-max(p.y-glowY-12.,0.)*reach);}
 `;
-const glowU = s => { for (const k of ['tGlow', 'glowR', 'glowK', 'glowY']) s.uniforms[k] = U[k]; };
+// Shadows of the cars and people, drawn every frame into their own small map (movers.js). Every lit material samples it.
+const DYN = `
+uniform sampler2DShadow tDyn;uniform mat4 dynM;uniform vec4 dynP;
+float dynSh(vec3 n){if(dynP.x<.5)return 1.;vec3 q=(dynM*vec4(-vViewPosition+n*dynP.y,1.)).xyz;vec2 e=abs(q.xy-.5);float d=max(e.x,e.y);if(d>.498||q.z>1.)return 1.;
+  q.z-=dynP.w;float k=dynP.z*1.1,s=0.;s+=texture(tDyn,q);s+=texture(tDyn,q+vec3(k,k*.4,0.));s+=texture(tDyn,q+vec3(-k*.4,k,0.));s+=texture(tDyn,q+vec3(-k,-k*.4,0.));s+=texture(tDyn,q+vec3(k*.4,-k,0.));return mix(s*.2,1.,smoothstep(.42,.49,d));}
+`;
+{ const c = THREE.ShaderChunk, a = 'getDirectionalLightInfo( directionalLight, directLight );'; c.lights_fragment_begin = c.lights_fragment_begin.replace(a, a + '\n#ifdef DYN_SH\ndirectLight.color*=dynSh(geometryNormal);\n#endif\n'); }
+const glowU = s => { for (const k of ['tGlow', 'glowR', 'glowK', 'glowY', 'tDyn', 'dynM', 'dynP']) s.uniforms[k] = U[k]; s.fragmentShader = '#define DYN_SH\n' + s.fragmentShader.replace('#include <lights_pars_begin>', DYN + '#include <lights_pars_begin>'); };
 export function addGlow(m, key, more) {
   m.onBeforeCompile = s => {
     glowU(s); s.uniforms.night = U.night; more && more(s);

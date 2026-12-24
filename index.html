@@ -62,6 +62,12 @@ dt{font-size:13px;color:var(--dim)}dd{margin:0;font-weight:700;overflow-wrap:any
 #tip{position:fixed;left:0;top:0;z-index:7;background:var(--blk);padding:5px 9px;font-size:14px;pointer-events:none;max-width:250px}
 #say{position:fixed;left:50%;top:20px;transform:translateX(-50%);background:var(--blk);padding:10px 14px;z-index:6;opacity:0;transition:opacity .3s;pointer-events:none}#say.on{opacity:1}
 #mini{position:fixed;left:16px;bottom:68px;font-size:14px;text-shadow:0 0 5px #000,0 0 2px #000;pointer-events:none;z-index:2}
+#xh{display:none;position:fixed;left:50%;top:50%;width:20px;height:20px;margin:-10px 0 0 -10px;z-index:3;pointer-events:none;mix-blend-mode:difference;background:linear-gradient(#fff,#fff) center/20px 2px no-repeat,linear-gradient(#fff,#fff) center/2px 20px no-repeat}
+body[data-look=lock][data-mode=street] #xh{display:block}
+#keys{position:fixed;right:16px;bottom:76px;z-index:4;background:rgba(18,19,20,.86);padding:12px 16px 12px 12px;display:grid;grid-template-columns:auto auto;gap:7px 12px;align-items:center;font-size:15px;pointer-events:none}
+#keys div{display:contents}#keys span{text-align:right}
+kbd{display:inline-block;min-width:26px;padding:2px 7px;margin-left:3px;text-align:center;font:700 13px/1.4 var(--f);background:#fff;color:#121314}
+body[data-mode=street]:has(#keys:not([hidden])) #nav{display:none}
 #pad{display:none;position:fixed;left:16px;bottom:130px;grid-template-columns:repeat(3,52px);gap:4px;z-index:4;user-select:none;-webkit-user-select:none}
 #pad button{height:52px;padding:0;font-size:20px;background:rgba(18,19,20,.72)}
 #load{position:fixed;inset:0;background:#121314;z-index:20;display:grid;align-content:end;padding:clamp(24px,6vw,80px);transition:opacity .8s}
@@ -74,13 +80,13 @@ dialog::backdrop{background:rgba(0,0,0,.55)}dialog h2{margin:0 0 8px;font-size:2
 @media(pointer:coarse){body[data-mode=street] #pad{display:grid}}
 @media(max-width:760px) and (pointer:coarse){body[data-mode=street] #sign{bottom:auto;top:136px}}
 #sign span{white-space:nowrap}
-@media(max-width:760px){#hint{display:none}#sign{bottom:128px}#sign span{font-size:16px;padding:4px 10px 3px}#bot{gap:6px}#nav{bottom:132px}#card{top:auto;bottom:0;right:0;left:0;width:100%;max-height:52vh}#mini{bottom:122px}#time{flex:1}input[type=range]{flex:1;width:60px}h1{font-size:20px}body[data-mode=street] #go{display:none}#bot button{padding:0 11px;font-size:15px}}
+@media(max-width:760px){#hint,#keys{display:none}#sign{bottom:128px}#sign span{font-size:16px;padding:4px 10px 3px}#bot{gap:6px}#nav{bottom:132px}#card{top:auto;bottom:0;right:0;left:0;width:100%;max-height:52vh}#mini{bottom:122px}#time{flex:1}input[type=range]{flex:1;width:60px}h1{font-size:20px}body[data-mode=street] #go{display:none}#bot button{padding:0 11px;font-size:15px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body data-mode="fly">
 <canvas id="gl" aria-label="3D model of Manhattan"></canvas>
-<div id="labels"></div>
+<div id="labels"></div><div id="xh"></div>
 <div id="load"><strong>Manhattan, building by building</strong><p id="loadt" role="status">Reading city records</p><i><b id="bar"></b></i></div>
 <div id="top">
   <h1>Manhattan in 3D <button id="about" type="button">About the data</button></h1>
@@ -91,6 +97,10 @@ dialog::backdrop{background:rgba(0,0,0,.55)}dialog h2{margin:0 0 8px;font-size:2
 <div id="sign"><span id="s1" hidden></span><span id="s2" hidden></span></div>
 <div id="mini" role="status"></div><div id="say" role="status"></div><div id="tip" hidden></div>
 <div id="nav"><button id="north" type="button" aria-label="Face north"><svg id="needle" width="24" height="24" viewBox="0 0 24 24"><path d="M12 2l4.5 10h-9z" fill="#ff6a13"/><path d="M12 22l4.5-10h-9z" fill="#fff"/></svg></button><button id="zi" type="button" aria-label="Zoom in">+</button><button id="zo" type="button" aria-label="Zoom out">−</button></div>
+<div id="keys" hidden>
+  <div><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span>Move</div><div><span><kbd>Mouse</kbd></span>Look around</div><div><span><kbd>Shift</kbd></span>Run</div><div><span><kbd>Space</kbd></span>Jump</div>
+  <div><span><kbd>Space</kbd><kbd>Space</kbd></span>Start or stop flying</div><div><span><kbd>Space</kbd><kbd>Shift</kbd></span>Fly up or down</div><div><span><kbd>Click</kbd></span>See what you are aiming at</div><div><span><kbd>E</kbd></span>Free the mouse</div><div><span><kbd>M</kbd></span>Map</div><div><span><kbd>H</kbd></span>Show or hide this</div>
+</div>
 <div id="pad"><span></span><button type="button" data-d="u" aria-label="Walk forward">▲</button><span></span><button type="button" data-d="l" aria-label="Turn left">◀</button><button type="button" data-d="d" aria-label="Walk back">▼</button><button type="button" data-d="r" aria-label="Turn right">▶</button></div>
 <div id="bot">
   <div class="g"><button id="walk" type="button">Walk the streets</button><button id="drive" type="button" aria-pressed="false">Drive</button></div>
@@ -103,8 +113,8 @@ dialog::backdrop{background:rgba(0,0,0,.55)}dialog h2{margin:0 0 8px;font-size:2
   <p><b>Measured.</b> Building positions, heights and roof shapes, streets, sidewalks, parks, shoreline, terrain, bridges, subway entrances, hydrants and trees come from public survey records, the city tree census and a one-meter tree canopy map. Rooftops use 2024 aerial photos.</p>
   <p><b>Listed.</b> Storefront names come from OpenStreetMap, city restaurant inspections and Overture Maps, downloaded in December 2026. Shops open and close every week, so expect some to be wrong, missing or on the neighboring door.</p>
   <p><b>Built by hand.</b> 32 landmarks have their own modeled parts, among them the Chrysler crown, the Statue of Liberty, Grand Central, the Flatiron, the Guggenheim and the Oculus. Another 26, such as the Seagram Building and One Vanderbilt, keep the city's massing with their own window pattern, materials and lighting. Main dimensions follow the survey or published figures. Statues and small ornament are simplified, and night floodlighting is approximate.</p>
-  <p><b>Drawn.</b> All other facades are generated from each building's recorded material, age, use and floor count, using photographed brick, stone and concrete. They are not photographs of the building itself: window layout, cornices, stoops, fire escapes, doors and the rooms behind the glass are typical for the type, not copied. Sign colors, awnings, marquees, cars and people are illustrative. The Times Square screens hang on the real walls, but the ads and brands on them are invented.</p>
-  <p>Sources: <a href="https://data.cityofnewyork.us/d/5zhs-2jue">NYC building footprints</a>, <a href="https://data.cityofnewyork.us/d/tnru-abg2">NYC 3-D Building Model</a>, <a href="https://data.cityofnewyork.us/d/64uk-42ks">PLUTO</a>, Landmarks Preservation Commission, NYC Parks, NYC DOT, NYC DOHMH, NYC orthoimagery, MTA, Meta and World Resources Institute (canopy height), <a href="https://overturemaps.org">Overture Maps Foundation</a>, and © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL). Wall textures: <a href="https://polyhaven.com">Poly Haven</a> (CC0). Ad photos: <a href="https://picsum.photos">Lorem Picsum</a> and Unsplash photographers.</p>
+  <p><b>Drawn.</b> All other facades are generated from each building's recorded material, age, use and floor count, using photographed brick, stone and concrete. They are not photographs of the building itself: window layout, cornices, stoops, fire escapes, doors and the rooms behind the glass are typical for the type, not copied. Sign colors, awnings and marquees are illustrative. The people and vehicles are 3D scans and models placed at random, not real people or live traffic. The Times Square screens hang on the real walls, but the ads and brands on them are invented.</p>
+  <p>Sources: <a href="https://data.cityofnewyork.us/d/5zhs-2jue">NYC building footprints</a>, <a href="https://data.cityofnewyork.us/d/tnru-abg2">NYC 3-D Building Model</a>, <a href="https://data.cityofnewyork.us/d/64uk-42ks">PLUTO</a>, Landmarks Preservation Commission, NYC Parks, NYC DOT, NYC DOHMH, NYC orthoimagery, MTA, Meta and World Resources Institute (canopy height), <a href="https://overturemaps.org">Overture Maps Foundation</a>, and © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL). Wall textures: <a href="https://polyhaven.com">Poly Haven</a> (CC0). People: <a href="https://github.com/microsoft/Microsoft-Rocketbox">Microsoft Rocketbox</a> avatars (<a href="data/people/LICENSE.txt">MIT license</a>). Vehicles: <a href="https://app.gazebosim.org/openrobotics/fuel/models">Open Robotics</a> (CC0). Ad photos: <a href="https://picsum.photos">Lorem Picsum</a> and Unsplash photographers.</p>
   <button id="infox" type="button">Back to the city</button>
 </dialog>
 <script type="module" src="app.js"></script>

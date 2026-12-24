@@ -56,8 +56,18 @@ async function loadBlock(m) {
 
 function buildNear(m) {
   const t = tiles.get(m.k); if (!t || !t.g) return;
-  const g = buildings(t, false);
-  self.postMessage({ t: 'near', k: m.k, g }, Object.values(g).filter(a => a.buffer).map(a => a.buffer));
+  const g = buildings(t, false), top = roofs(g);
+  self.postMessage({ t: 'near', k: m.k, g, top }, [top.buffer, ...Object.values(g).filter(a => a.buffer).map(a => a.buffer)]);
+}
+// Highest surface over each square meter, in 5 cm steps, so you can land on rooftops.
+function roofs(g) {
+  const o = new Uint16Array(TS * TS), P = g.pos, I = g.idx;
+  for (let i = 0; i < I.length; i += 3) {
+    const a = I[i] * 3, b = I[i + 1] * 3, c = I[i + 2] * 3, ax = P[a], ay = -P[a + 2], bx = P[b] - ax, by = -P[b + 2] - ay, cx = P[c] - ax, cy = -P[c + 2] - ay, d = bx * cy - cx * by; if (Math.abs(d) < .02) continue;
+    const x0 = Math.max(0, Math.ceil(ax + Math.min(0, bx, cx) - .5)), x1 = Math.min(TS - 1, Math.floor(ax + Math.max(0, bx, cx) - .5)), y0 = Math.max(0, Math.ceil(ay + Math.min(0, by, cy) - .5)), y1 = Math.min(TS - 1, Math.floor(ay + Math.max(0, by, cy) - .5));
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const px = x + .5 - ax, py = y + .5 - ay, u = (px * cy - cx * py) / d, v = (bx * py - px * by) / d; if (u < -.001 || v < -.001 || u + v > 1.001) continue; const h = (P[a + 1] + u * (P[b + 1] - P[a + 1]) + v * (P[c + 1] - P[a + 1])) * 20; if (h > o[y * TS + x]) o[y * TS + x] = h; }
+  }
+  return o;
 }
 
 const hAt = (t, x, y) => {
