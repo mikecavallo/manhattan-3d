@@ -3,6 +3,9 @@ import * as THREE from './lib/three.module.js';
 import { U } from './materials.js';
 
 // The city's own shadow map is only redrawn when you move, so anything that moves gets this second one.
+// Meshes ship as base64 text: some hosts hand binary files out only as downloads.
+export async function mesh(url) { const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); const s = atob(await r.text()), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a.buffer; }
+
 export function makeMovers(scene, renderer, touch, max) {
   const S = touch ? 1024 : 2048, depth = new THREE.DepthTexture(S, S, THREE.UnsignedIntType); depth.compareFunction = THREE.LessEqualCompare; depth.minFilter = depth.magFilter = THREE.LinearFilter;
   const rt = new THREE.WebGLRenderTarget(S, S, { depthTexture: depth, format: THREE.RedFormat, generateMipmaps: false });

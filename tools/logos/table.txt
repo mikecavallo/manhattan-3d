@@ -1,0 +1,255 @@
+# brand | sign colour | artwork, treatment | words beside it, colour | hanging sign: colour artwork, treatment | r = round | extra shop names; -names to leave out
+# artwork: a = the brand's file in brands.json, g:x = alt file x, si:x = Simple Icons x. [.3-.7] crops across. Treatments: k keep, w white, d dark to white, u lift off white ground, t trim margin.
+Starbucks|1d2b24|a,uw||00704a si:starbucks,ffffff|r
+Dunkin'|ffffff|g:dunkin,k||ffffff a,k
+Chase|0b5cab|a,w||0b5cab si:chase,ffffff
+Duane Reade|ffffff|a,k||ffffff a,k
+Bank of America|ffffff|a,k||ffffff si:bankofamerica,e31837
+Citibank|ffffff|a,k||ffffff a,k
+CVS Pharmacy|cc0000|g:cvs,w||ffffff a,uk
+Subway|ffffff|g:subway,k||ffffff a,k
+TD Bank (USA)|54b848|a,k|Bank,ffffff|54b848 a,k
+United States Postal Service|ffffff|a,k|Post Office,1c3f7f|ffffff a,k
+McDonald's|da0007|a,k|McDonald's,ffffff|da0007 a,k
+T-Mobile International|e20074|a,w|Mobile,ffffff|e20074 a,w
+Capital One|ffffff|a,k||ffffff a,k
+Pret A Manger|8e1b30|a,w||8e1b30 a[0-.09],w|r
+Verizon|ffffff|g:verizon,k||111111 a,k
+The UPS Store|ffffff|a,k||351c15 si:ups,ffb500
+Just Salad|ffffff|a,k||ffffff a,k
+FedEx Office|ffffff|a,k||ffffff a,k
+Wells Fargo|d71e28|a,k|Wells Fargo,ffcd41|d71e28 a,k
+HSBC (Global)|ffffff|a,k||ffffff si:hsbc,db0011
+Sweetgreen|ffffff|a,k
+AT&T|ffffff|a,k||ffffff a[0-.42],k|||AT&T Store;At&t Store
+GNC|c8102e|a,w
+Metro by T-Mobile|4b1c7a|a,w||4b1c7a a,w
+7-Eleven|ffffff|a,k||ffffff a,k
+Blank Street Coffee|5f7a62|a,w
+Walgreens Healthcare Clinic|e31837|g:walgreens,w||e31837 a,w|r|-Take Care
+Chopt|ffffff|a,k
+Shake Shack|1c1d1c|a,d||1c1d1c a[.39-.605],k
+Boost Mobile|ffffff|g:boost,k||ffffff g:boost,k
+Rite Aid|ffffff|a,k||ffffff a,k
+Taco Bell|702082|si:tacobell,ffffff|Taco Bell,ffffff|702082 si:tacobell,ffffff
+Citizens Bank (Eastern USA)|ffffff|a[0-.23],k|Citizens,008555|008555 a[0-.23],w
+Domino's|ffffff|a,k||ffffff a[0-.2],k
+Blue Bottle Coffee|ffffff||Blue Bottle Coffee,1ba4dd
+RadioShack|ffffff|a,k||ffffff a[0-.36],k
+Equinox|0c0c0c|a,uw
+Van Leeuwen Ice Cream|f3e3c0|a,k
+Whole Foods|00674b|a,w||ffffff g:whole,k|r
+Sephora|0a0a0a|a,w
+Target Corporation|cc0000|si:target,ffffff|Target,ffffff|ffffff si:target,cc0000|r
+Popeyes|ffffff|g:popeyes,k|Popeyes,f26a21|ffffff g:popeyes,k
+Key Food|ffffff|a,k||ffffff a,k
+Chick-fil-A|e51636|a,w||e51636 a,w
+C-Town Supermarkets|c4122f||C-TOWN,ffd200
+Foot Locker|ffffff|a,k
+Wendy's|e2203d|a,uw||e2203d a,uw
+Lululemon|ffffff|a,k|lululemon,111111|d31334 a,k|r
+Burger King|502314|g:burgerking,k|Burger King,f5ebdc|f5ebdc g:burgerking,k
+Gap Factory|0b1f4f|a,w||0b1f4f a,w
+Five Guys|d0112b|a,w||ffffff a,k
+Paris Baguette|10357f|g:parisbaguette,w
+Sprint|ffffff|a,k
+Banana Republic|1a1a1a|a,w
+Xi'an Famous Foods|ffffff|a,uk|Xi'an Famous Foods,8d2027|ffffff a,uk
+H&M|ffffff|a,k||ffffff a,k
+Aesop|f0eadc|a,k
+Payless ShoeSource|ffffff|a,k
+D'Agostino|101312|a,k
+Potbelly|ffffff|a,k||ffffff a,k
+Drybar|ffffff|a,uk
+Mattress Firm|d8232a|a,w
+Paper Source|ffffff|a,k
+Coach|f4efe4|a,k
+bluemercury|ffffff|a,uk
+Staples (USA)|cc0000|a,w
+Urban Outfitters|101010|a,w
+Aldo|101010|a,w
+Spectrum|0073d1|a,w
+Lids|ffffff|a,k
+Banco Santander|ec0000|a,w||ec0000 a[0-.19],w||Santander Bank;Santander Bank ATM
+Cricket Wireless|ffffff|a,k||ffffff a,k
+Marshalls|ffffff|a,k
+The Children's Place|009ddc|a,w
+Trader Joe's|f6efdf|a,k||f6efdf a,k
+Tumi|0d0d0d|a,uw
+Sunglass Hut|ffffff|a,uk
+Warby Parker|0a8dc4|a,w
+FedEx|ffffff|a,k||ffffff a,k
+KFC|e4002b|a,w||e4002b si:kfc,ffffff
+Heytea|ffffff|a,k
+Levi's|ffffff|a,k||ffffff a,k
+GameStop|ffffff|a,k
+Zara|ffffff|a,k
+Muji|7f0019|a,w||7f0019 a,w
+Kiehl's|ffffff|a,k
+Fairfield Inn|ffffff|a,k
+Gucci|171514|a,w|GUCCI,ffffff
+J.Crew|ffffff|g:jcrew,uk
+Rainbow|0aa5e0|a,uw
+Krispy Kreme|ffffff|a,k||ffffff a,k
+Pizza Hut Express|ffffff|a,k|Pizza Hut,c8102e|ffffff a,k
+M&T Bank|007856|a,w
+Swarovski|ffffff|a,k
+Panda Express|c8102e||Panda Express,ffffff
+The North Face|dc1f2b|a,k|The North Face,ffffff|dc1f2b a,k
+Old Navy|ffffff|a,k||ffffff a,k
+TJ Maxx|ffffff|a,k
+True Value|ffffff|a,k
+Sherwin-Williams|ffffff|a,k
+AMC|c8102e|a,w||c8102e a,w
+MAC Cosmetics|050505|a,w
+Tory Burch|ffffff|a,k||e35205 a[.36-.55],w
+Burberry|e6d9c3|a,k
+Häagen-Dazs|f6efe4|a,k
+Stuart Weitzman|161616|a,w
+Louis Vuitton|3a2a1e|a,w
+Michael Kors|111111|g:mk,w
+Auntie Anne's|00569c|a,uw
+L'Occitane|ffc72c|a,k
+Zadig & Voltaire|101010|a,w
+PNC Bank|ffffff|a,k||ffffff a[0-.31],k
+Raising Cane's|ffffff|a,k||ffffff a,k
+Vans|c8102e|a,w||c8102e a,w
+Intimissimi|ffffff|a,k
+Anthropologie|e9e3d6|a,k
+Best Buy|0046be|a,d||0046be a,d
+PBteen|2a2723|g:pb,w|||||-PBteen
+Victoria's Secret|111111|a,w
+Valley Bank|ffffff|a,k
+Steve Madden|101010|a,w
+CorePower Yoga|ffffff|a,uk
+Papa John's|ffffff|a,k
+Nike Community Store|0b0b0b|a,w||0b0b0b a,w
+Chanel|0a0a0a|a,w
+Hilton Garden Inn|ffffff|a,k
+Dollar Tree|ffffff|a,uk|Dollar Tree,00853e|ffffff a,uk
+One Medical|ffffff|a,k
+Barnes & Noble|1f4c3f|a,d
+Bath & Body Works|ffffff|a,k
+Charles Tyrwhitt|1b2a55|a,uw
+Allen Edmonds|ffffff|a,k
+Benjamin Moore|ffffff|a,k
+Petco|00205b|a,w
+Burlington|ffffff|a,k
+Five Below|0057a8|a,uw
+Forever 21|ffe14d|a,k
+Panera Bread|4d6b1f|a,w
+Goodwill|ffffff|a,k|Goodwill,00539f|ffffff a,k
+Lush|0a0a0a|a,uw
+Aritzia|101010|a,w
+Charles Schwab|00a0df|a,t||00a0df a,t
+Hudson News|1f49c8|a,w|||||-The Hudson;-Hudson New York;-Hudson
+UGG|f0e6d6|a,k
+Nordstrom|101010|a,w
+Williams-Sonoma|ffffff|a,k
+Lidl|0050aa|a,k||0050aa a,k
+Courtyard|1c1c1c|a,k
+Kate Spade New York|ffffff|a,k
+Valentino|101010|a,uw
+Timberland|4a3322|a,w
+Pandora|ffffff|a,k
+Crumbl Cookies|f9c6d4|a,k||f9c6d4 a[0-.32],k|r
+Foodtown|ffffff|a,k
+Oliver Peoples|ffffff|a,k
+Bonobos|1d2f52|a,w
+Jersey Mike's Subs|ffffff|a,k|Jersey Mike's,0b3b80|ffffff a,k
+AllSaints|111111|a,w
+Adidas|0a0a0a|a,w||0a0a0a a,w
+DHL|ffcc00|a,k
+Verizon Wireless|ffffff|g:verizon,k||111111 a,k
+Popular|ffffff|a,k
+Michaels|c8102e|a,w
+Athleta|2b2b2b|a,w
+Ace Hardware|ffffff|a,k||ffffff a,k
+H Mart|ffffff|a,k||ffffff a[0-.23],k
+Cole Haan|111111|a,w
+Abercrombie & Fitch|e9e4da|a,k
+Sweaty Betty|ffffff|a,k|Sweaty Betty,222222
+Trek|101010|a,w
+The Salvation Army|ffffff|a,k|The Salvation Army,c8102e|ffffff a,k
+Hermès|f07a24|a,k
+Saint Laurent|0c0c0c|a,w
+TD Ameritrade|ffffff|a,k
+Bloomingdale's|ffffff|a,k
+Fendi|0f0f0f|a,w
+Cartier|6d0f1e|a,w
+Dior|ffffff|a,k
+Emporio Armani|0f0f0f|a,w
+Jimmy Choo|1a1a1a|a,w
+Prada|0c0c0c|a,w
+Swatch|ffffff|a,k
+Holiday Inn Express|ffffff|a,k||ffffff a,k
+Skechers|0b3d91|a,k
+Brooks Brothers|0e2040|a,w
+Aeropostale|ffffff|a,k
+Hotel Indigo|ffffff|a,k
+Four Points by Sheraton|ffffff|a,k
+Hyatt Place|ffffff|a,k
+Benefit Brow Bar|f283ae|a,w
+Patagonia|ffffff|a,k
+Rituals|2a241e|a,k|Rituals,e8dcc2
+Nespresso|0c0c0c|a,w
+Golden Goose|ffffff|a,k
+Baskin-Robbins|ffffff|a,k||ffffff a,k
+Applebee's|ffffff|a,k
+WebsterBank|ffffff|a,k
+Little Caesars|ffffff|a,k
+Lacoste|ffffff|a,k||ffffff a[.7-1],k
+Guess Accessories|101010|a,w
+Fossil|ffffff|a,k
+Hallmark|5a2d8c|a,w
+DSW|0c0c0c|a,w
+Party City|ffffff|a,k
+Allbirds|ffffff|a,k
+The Salon at Ulta Beauty|e95f2b|a,w
+The Home Depot|f96302|a,k|The Home Depot,ffffff|f96302 a,k
+Ippudo|b51e23|a,w
+Dr. Martens|ffffff|a,k||ffffff a,k
+Crate & Barrel|ffffff|a,k
+Lego|d01012|a,k|LEGO Store,ffffff|d01012 a,k
+SpringHill Suites|ffffff|a,k
+Cathay Bank|ffffff|a,k||ffffff a[0-.36],k
+Mulberry|1f1c18|a,w|||||-Mulberry Pharmacy
+Rolex|ffffff|a,k||ffffff a,k
+Giorgio Armani|0f0f0f|a,w
+Chloé|f1ddcf|a,k
+Barneys New York|101010|a,w
+Diesel|df0b20|a,t
+Renaissance|ffffff|a,k
+Mango|0f0f0f|a,w
+Roche Bobois|0f0f0f|a,k
+Club Monaco|ffffff|a,k
+Express|0c0c0c|a,w
+Uniqlo|ffffff|a,k||ffffff a,k
+Tissot|ffffff|a,uk
+Rimowa|dfe2e4|a,k
+Tiffany & Company|7fd6cf|a,k||||Tiffany & Co.;Tiffany & Co
+David Yurman|000000|a,t
+Max Mara|ffffff|a,k
+Aerie|ffffff|a,k
+American Eagle Outfitters|13294b|a,w
+Pollo Campero|ffffff|a,k||ffffff a,k
+claire's|6a3fa0|a,w
+Jamba|ffffff|a,k
+Jollibee|e2001a|a,w
+Superdry|ffffff|a,k
+Hilton|ffffff|a,uk
+COS|ffffff|a,k
+Origins|ffffff|a,k
+Flagstar Bank|ffffff|g:flagstar,k
+Hugo Boss|0c0c0c|g:hugo,w
+Marc Jacobs|0c0c0c|g:mj,w
+Macy's|ffffff|si:macys,e21a2c|macy's,111111|ffffff si:macys,e21a2c
+Reebok|0c0c0c|si:reebok,ffffff|Reebok,ffffff
+Under Armour|0c0c0c|si:underarmour,ffffff|Under Armour,ffffff|0c0c0c si:underarmour,ffffff
+Google|ffffff|si:google,4285f4|Google,5f6368|ffffff si:google,4285f4
+Puma|ffffff|si:puma,111111|PUMA,111111|ffffff si:puma,111111
+New Balance|ffffff|si:newbalance,cf0a2c|New Balance,111111|cf0a2c si:newbalance,ffffff
+Samsung|ffffff|si:samsung,1428a0
+Tesla|0c0c0c|si:tesla,ffffff|TESLA,ffffff|0c0c0c si:tesla,ffffff
+Fila|ffffff|si:fila,002d62
+Peloton|0c0c0c|si:peloton,ffffff|Peloton,ffffff|0c0c0c si:peloton,ffffff

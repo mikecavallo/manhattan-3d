@@ -261,6 +261,7 @@ void solid(inout vec3 col,inout float rough,inout float metal,inout vec3 emi){
   else if(id<11.5){rough=.42;} // white painted steel
   else if(id<12.5){col*=.35;emi+=vec3(1.,.72,.42)*night*.28;} // deep interior
   else if(id<13.5){rough=.07;metal=.75;} // mirrored glass
+  else if(id>16.5){float s=vn(vec2(m.x*.9,m.y*.9));rough=.15+.10*s;metal=.94;col*=.90+.16*s;emi+=col*night*(.03+.42*max(0.,-R.y));} // polished copper steel, lit from below at night
   else if(id>15.5){col*=.2;rough=.2;emi+=vec3(1.,.97,.90)*night*2.4;} // crown lights: dark by day
   else if(id<15.5){vec2 g=vec2(m.x/3.1,dot(vWp,B)/3.4),f=fract(g),w=fwidth(g)*.7+.001;float k=bar(f.x,.1,.9,w.x)*bar(f.y,.34,.86,w.y),v=clamp(1.3-max(w.x,w.y)*2.,0.,1.);col=mix(mix(col,vec3(.12,.13,.14),.42),mix(col,vec3(.07,.08,.09),k),v);rough=mix(.45,.15,k*v);emi+=vec3(1.,.70,.38)*night*k*step(.6,h21(floor(g)))*.5*v;} // sloping wall of apartments
   if(vLm>.5&&(id<8.5&&(id<3.5||id>4.5)||id>9.5&&id<11.5||id>13.5&&id<14.5)){vec4 q8=texelFetch(tData,ivec2(0,int(vLm+.5)+2),0);if(q8.w>0.)emi+=q8.rgb*(id>.5&&id<3.5?col*1.4:col)*night*smoothstep(q8.w-4.,q8.w+18.,vWp.y-vD1.x)*(.38+.86*abs(dot(normalize(fN.xz+vec2(1e-4,0.)),vec2(.961,-.276)))*(1.-abs(fN.y)*.6))*(1.-.6*occl);} // floodlighting, raked so columns keep their shape

@@ -25,7 +25,7 @@ let fingers={};
       bytes.push(Buffer.from(I.buffer));meta.clips[G].push({n:N,dur:+dur.toFixed(3),stride:+stride.toFixed(3),off});off+=I.length;
       if(/idle/.test(f)){at(t0);fingers[G]={};for(const n in M)if(/Finger/.test(n))fingers[G][n]=M[n].quaternion.clone()}
       console.log(f,'frames',N,'dur',dur.toFixed(2),'stride',stride.toFixed(2),'pelvis',fr[0].p.map(x=>x.toFixed(1)).join(','))}}
-  fs.mkdirSync(out,{recursive:true});fs.writeFileSync(path.join(out,'clips.bin'),Buffer.concat(bytes)); }
+  fs.mkdirSync(out,{recursive:true});fs.writeFileSync(path.join(out,'clips.txt'),Buffer.concat(bytes).toString('base64')); }
 const only=process.argv.slice(3);
 for(const [i,P] of list.entries()){
   const [dir,G]=P,name=dir.split('/')[1],g=load(RB+`Avatars/${dir}/Export/${name}.fbx`);g.updateMatrixWorld(true);
@@ -66,7 +66,7 @@ for(const [i,P] of list.entries()){
   for(let k=0;k<nV;k++){const o=rm[k]*20;if(rm[k]<0)continue;for(let c=0;c<3;c++){vb.writeInt16LE(Math.round(Pf[k*3+c]*10000),o+c*2);mn[c]=Math.min(mn[c],Pf[k*3+c]);mxx[c]=Math.max(mxx[c],Pf[k*3+c]);vb.writeInt8(Math.round(nor[k*3+c]*127),o+8+c)}
     vb.writeUInt16LE(Math.round(uv[k*2]*65535),o+12);vb.writeUInt16LE(Math.round(uv[k*2+1]*65535),o+14);const b=bw.slice(k*5,k*5+5);vb.writeUInt8(b[0],o+6);vb.writeUInt8(b[1],o+7);vb.writeUInt8(b[2],o+11);const w0=Math.round(b[3]*255),w1=Math.min(255-w0,Math.round(b[4]*255));vb.writeUInt8(w0,o+16);vb.writeUInt8(w1,o+17);vb.writeUInt8(255-w0-w1,o+18);vb.writeUInt8(kd[k],o+19)}
   const ib=Buffer.alloc((L[0].length+L[1].length+L[2].length)*2);let k=0;for(const l of L)for(const a of l){ib.writeUInt16LE(rm[a],k);k+=2}
-  fs.writeFileSync(path.join(out,i+'.bin'),Buffer.concat([Buffer.from(new Uint32Array(hdr).buffer),vb,ib]));
+  fs.writeFileSync(path.join(out,i+'.txt'),Buffer.concat([Buffer.from(new Uint32Array(hdr).buffer),vb,ib]).toString('base64'));
   const bp=[],bq=[];for(const b of B){M['Bip01_'+b].matrixWorld.decompose(v,q,sc);bp.push(...v.toArray().map(x=>+(x/100).toFixed(4)));bq.push(...q.toArray().map(x=>+x.toFixed(5)))}
   meta.people.push({g:G,p:bp,q:bq,h:+mxx[1].toFixed(3)});
   console.log(i,name,'verts',nV,'->',n,'tris',I0.length/3,'->',L.map(l=>l.length/3).join('/'),'y',mn[1].toFixed(2),mxx[1].toFixed(2),'kB',((vb.length+ib.length)/1024).toFixed(0),mats.map(x=>x.name).join(' '));

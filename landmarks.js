@@ -70,6 +70,7 @@ export const LM = {
   1036082: { n: 'General Motors Building', f: [{ bay: 3.05, gf: 7, fh: 4.1, kind: 1, x: [.30, .92], y: [.22, .98], n: 1, c: 0xf0efeb, sp: 0x17191b, spm: .5, dep: .1, fr: 0x1a1c1e, g: 0x4a5358 }] },
   1091010: { n: '270 Park Avenue', f: [glass({ bay: 1.52, gf: 22, fh: 6.4, g: 0x8d8a80, refl: .75, sf: .1, sp: 0x5a4632, fr: 0x7a5f42, fin: .07, c: 0x7d6a54 })], fix: { h: 423 } },
   '-1': { n: 'Apple Fifth Avenue', f: [glass({ bay: 3.3, gf: 3.3, fh: 3.3 })] },
+  1090391: { n: 'Vessel', f: [{ kind: 9, c: 0x9a5a38 }], open: 1 },
   1088400: { n: 'Washington Square Arch', f: [{ glow: 0xb59c78, glowAt: 1, kind: 9, c: 0xcfc8b7 }], open: 1 }
 };
 export const lmOf = r => LM[r[0] || (r[1] === 'Apple Fifth Avenue' ? -1 : 0)];

@@ -6,7 +6,7 @@ import { Kit, M, opening, circle, rect } from './kit.js';
 export { Kit };
 
 const LIME = 0xcdc1aa, WHITE = 0xe9e9e6, GOLD = 0xf0b848, STEEL = 0xd4d8db, BRONZE = 0x6b5238, DARK = 0x1a1c1e, GLASS = 0x2a343b, VERD = 0x7fb39e;
-const lerp = (a, b, t) => a + (b - a) * t, TAU = Math.PI * 2;
+const lerp = (a, b, t) => a + (b - a) * t, TAU = Math.PI * 2, clamp01 = t => Math.max(0, Math.min(1, t));
 const pinnacle = (k, x, y, z, w, h, col, mat = M.stone) => { k.box(x - w / 2, x + w / 2, y - w / 2, y + w / 2, z, z + h * .42, mat, col); k.lathe(x, y, [[w * .78, z + h * .42], [w * .5, z + h * .5], [.03, z + h]], 4, mat, col, { off: .5, flat: 1, open: 1 }); };
 const CORNICE = s => [[0, 0], [.12 * s, .05 * s], [.12 * s, .35 * s], [.3 * s, .45 * s], [.75 * s, .8 * s], [.8 * s, 1.1 * s], [0, 1.2 * s]];
 const line = (n, a, b, f) => { for (let i = 0; i < n; i++) f(lerp(a, b, n > 1 ? i / (n - 1) : .5), i); };
@@ -379,6 +379,25 @@ MON[1001394] = { at: [-2047, -6386, 18.8], drop: z => z > 126 && z < 131 ? 114 :
 
 MON[1001007] = { at: [-2405, -7112, -28.9], make(k) { // 70 Pine: glass lantern and stainless spire
   k.at(11, -.6, 0, 0, () => { k.lathe(0, 0, [[4.2, 258.8], [4.0, 262], [3.2, 262.4], [2.8, 266], [1.4, 268]], 8, M.crown, 0xc9d3d8, { off: .5, flat: 1 }); k.lathe(0, 0, [[.8, 268], [.35, 276], [.05, 290]], 8, M.steel, STEEL); });
+} };
+
+MON[1090391] = { at: [-1935, -1858, -28.9], drop: () => true, make(k) { // Vessel: 16 storeys, five landings to a storey, two flights up from each
+  const L = 16, H = 46 / L, C = 0xb06f52, TOP = 0x5d5a57, RAIL = 0xb9aca2, pitch = TAU / 10, P = (r, a, z) => [Math.cos(a) * r, Math.sin(a) * r, z];
+  const ro = z => 7.6 + 15.3 * Math.pow(clamp01(z / 46), .82), wd = z => lerp(2.0, 3.3, clamp01(z / 46)), half = i => { const r = ro(i * H) - 1.2; return Math.max(1.1 / r, (pitch - 4.9 / r) / 2); };
+  // a walkway along [angle, height] points: dark treads on top, a folded copper trough below, a steel handrail on each side
+  const way = (Q, steps) => {
+    const R = Q.map(([a, z]) => { const o = ro(z), i = o - wd(z), m = (o + i) / 2; return [P(o, a, z + .16), P(o + .05, a, z - .42), P(o - .55, a, z - .88), P(m, a, z - 1.02), P(i + .55, a, z - .88), P(i - .05, a, z - .42), P(i, a, z + .16)]; });
+    k.grid(R, M.rose, C, { closed: false, smooth: false }); k.grid(R.map(r => [r[6], r[0]]), M.concrete, TOP, { closed: false, smooth: false });
+    for (const [r, f] of [[R[0], 0], [R[R.length - 1], 1]]) k.face(f ? r.slice(0, 7) : r.slice(0, 7).reverse(), M.rose, C);
+    if (k.far) return;
+    for (const e of [0, 6]) for (let j = 0; j + 1 < R.length; j++) { const a = R[j][e], b = R[j + 1][e]; k.rod([a[0], a[1], a[2] + .98], [b[0], b[1], b[2] + .98], .035, M.steel, RAIL, 4); if (!steps || !j) k.rod(a, [a[0], a[1], a[2] + .98], .025, M.steel, RAIL, 3); }
+    if (steps) { const [a0, z0] = Q[0], [a1, z1] = Q[Q.length - 1], n = 16; for (let s = 0; s < n; s++) { const u = lerp(a0, a1, s / n), v = lerp(a0, a1, (s + 1) / n), z = lerp(z0, z1, s / n) + .2, t = z + H / n, o = ro(z) - .12, i = o - wd(z) + .24, up = v > u ? [[P(i, u, z), P(o, u, z), P(o, u, t), P(i, u, t)], [P(i, u, t), P(o, u, t), P(o, v, t), P(i, v, t)]] : [[P(o, u, z), P(i, u, z), P(i, u, t), P(o, u, t)], [P(o, u, t), P(i, u, t), P(i, v, t), P(o, v, t)]]; k.face(up[0], M.stone, 0x3f3d3b); k.face(up[1], M.stone, 0x8d8780); } }
+  };
+  for (let i = 0; i <= L; i++) for (let j = 0; j < 5; j++) {
+    const c = (j * 2 + i % 2) * pitch, h = half(i), z = i * H;
+    if (i) { const n = k.far ? 2 : Math.max(2, Math.round(h * 2 * ro(z) / 2.4)); way(Array.from({ length: n + 1 }, (_, q) => [c - h + 2 * h * q / n, z])); }
+    if (i < L) for (const s of [-1, 1]) { const a = c + s * h, b = c + s * (pitch - half(i + 1)); way((k.far ? [0, 1] : [0, .5, 1]).map(q => [lerp(a, b, q), z + H * q]), 1); }
+  }
 } };
 
 MON[-1] = { at: [530, -742, -28.5], drop: () => true, make(k) { // Apple Fifth Avenue: the glass cube

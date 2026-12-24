@@ -2,6 +2,7 @@
 // Bodies, clothes and motion come from the Microsoft Rocketbox avatars (MIT, see data/people/LICENSE.txt), cut down by tools/movers/people.mjs.
 import * as THREE from './lib/three.module.js';
 import { addGlow } from './materials.js';
+import { mesh } from './movers.js';
 
 const BONES = 22, SKIN = `
 precision highp sampler2DArray;uniform highp sampler2DArray tBone;uniform float uAv;attribute vec4 aB,aW,iA;
@@ -19,12 +20,12 @@ for(int k=0;k<2;k++){float f=k==0?iA.x:iA.y,m=k==0?1.-iA.z:iA.z;bone(aB.x,f,aW.x
 const TINT = [0x4a5570, 0x7a4a48, 0x5d6b52, 0x8a7a62, 0x3c3f46, 0x5a4a6a, 0x9a8f80, 0x3f6070, 0xa06a4a, 0x2e3a52, 0x6d1f26, 0xb8b2a6];
 const NEAR = 9, MID = 34;
 
-export function makeCrowd(scene, movers, touch, height, solid) {
+export function makeCrowd(scene, movers, touch, height, solid, west) {
   const N = touch ? 130 : 420, A = touch ? 12 : 26, TW = touch ? 512 : 1024, CAP = Math.ceil(N / A * 2.6);
   let kit = null, asked = 0;
 
   async function load() {
-    const J = await (await fetch('data/people/people.json')).json(), cb = await (await fetch('data/people/clips.bin')).arrayBuffer(), I = new Int16Array(cb);
+    const J = await (await fetch('data/people/people.json')).json(), cb = await mesh('data/people/clips.txt'), I = new Int16Array(cb);
     // every clip frame, posed on every body: three texels (a 3x4 matrix) per bone
     const rows = Math.max(...'mf'.split('').map(g => J.clips[g].reduce((s, c) => s + c.n, 0))), W = BONES * 3, bd = new Float32Array(W * rows * A * 4), clips = {}, q = new THREE.Quaternion(), qb = new THREE.Quaternion(), v = new THREE.Vector3(), m = new THREE.Matrix4(), mb = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1);
     for (const g of 'mf') { let r = 0; clips[g] = J.clips[g].map(c => { const o = { ...c, row: r }; r += c.n; return o; }); }
@@ -46,7 +47,7 @@ export function makeCrowd(scene, movers, touch, height, solid) {
     // photos: colour in rgb, and in alpha what may be tinted (body) or what is hair (hair cards)
     const TH = TW / 2, px = new Uint8Array(TW * TH * 4 * A), cv = new OffscreenCanvas(TW, TH), x = cv.getContext('2d', { willReadFrequently: true }), bodies = [];
     const one_ = async a => {
-      const [im, ab] = await Promise.all([fetch(`data/people/${a}.webp`).then(r => r.blob()).then(b => createImageBitmap(b, { colorSpaceConversion: 'none' })), fetch(`data/people/${a}.bin`).then(r => r.arrayBuffer())]);
+      const [im, ab] = await Promise.all([fetch(`data/people/${a}.webp`).then(r => r.blob()).then(b => createImageBitmap(b, { colorSpaceConversion: 'none' })), mesh(`data/people/${a}.txt`)]);
       const o = a * TW * TH * 4; x.drawImage(im, 0, 0, 1024, 512, 0, 0, TW, TH); px.set(x.getImageData(0, 0, TW, TH).data, o); x.drawImage(im, 0, 512, 512, 256, 0, 0, TW, TH); const d = x.getImageData(0, 0, TW, TH).data; for (let i = 0; i < d.length; i += 4) px[o + i + 3] = d[i]; im.close();
       const [nv, n0, n1, n2] = new Uint32Array(ab, 0, 4), D = new DataView(ab, 16, nv * 20), po = new Int16Array(nv * 4), no = new Int8Array(nv * 4), uv = new Uint16Array(nv * 2), bo = new Uint8Array(nv * 4), we = new Uint8Array(nv * 4);
       for (let i = 0; i < nv; i++) { const s = i * 20; for (let c = 0; c < 3; c++) { po[i * 4 + c] = D.getInt16(s + c * 2, true); no[i * 4 + c] = D.getInt8(s + 8 + c); we[i * 4 + c] = D.getUint8(s + 16 + c); } bo[i * 4] = D.getUint8(s + 6); bo[i * 4 + 1] = D.getUint8(s + 7); bo[i * 4 + 2] = D.getUint8(s + 11); bo[i * 4 + 3] = D.getUint8(s + 19); uv[i * 2] = D.getUint16(s + 12, true); uv[i * 2 + 1] = D.getUint16(s + 14, true); }
@@ -77,7 +78,7 @@ export function makeCrowd(scene, movers, touch, height, solid) {
   }
 
   const L = [], M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), v = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color(), pick = a => a[Math.random() * a.length | 0];
-  let plaza = [], mate = null;
+  let plaza = [], mate = null, hl = false;
   const clear = (x, y, dx, dy, len) => { for (let k = 0; k <= len; k += 2) if (solid(x + dx * k, y + dy * k)) return k - 3; return len; };
   // act: 0 walk, 2 idle, 3 texting, 4 talking
   function person(x, y, h, act, v) {
@@ -85,7 +86,15 @@ export function makeCrowd(scene, movers, touch, height, solid) {
     const P = kit.J.people[a], g = P.g; if (!act && Math.random() < .5) act = 0; const clip = act || (g === 'm' ? (v < 1.25 ? 0 : 1) : (v < 1.08 ? 1 : 0)), t = Math.random() < .5 ? pick(TINT) : 0xffffff; c.set(t); const lum = c.r * .3 + c.g * .59 + c.b * .11, k = t === 0xffffff ? 0 : .55 + Math.random() * .4, f = .55 + .3 * Math.random();
     return { x, y, h, hh: h, a, clip, act, v, ph: Math.random(), k: .94 + Math.random() * .1, lean: 0, tint: [c.r / lum * f, c.g / lum * f, c.b / lum * f, k], dx: Math.sin(h), dy: Math.cos(h), len: 0, u: 0, w: 1 };
   }
+  // strollers on the High Line keep to its paths, up on the deck
+  function onDeck(px, py) {
+    const P = pick(west.paths), dx = P[3] - P[0], dy = P[4] - P[1], len = Math.hypot(dx, dy), h = Math.atan2(dx, dy), u = Math.random() * len, o = Math.random() * 1.8 - .9, r = Math.random(), act = r < .1 ? 2 : r < .18 ? 3 : r < .22 ? 4 : 0;
+    const x0 = P[0] + dy / len * o, y0 = P[1] - dx / len * o, x = x0 + dx / len * u, y = y0 + dy / len * u; if (Math.hypot(x - px, y - py) > 150 || Math.hypot(x - px, y - py) < 3) return null;
+    const p = act ? person(x, y, Math.random() * 6.283, act, 0) : person(x0, y0, h, 0, .75 + Math.random() * .5), z = v => P[2] + (P[5] - P[2]) * v / len + .1; if (!act) { p.len = len; p.u = u; p.w = Math.random() < .5 ? 1 : -1; if (p.w < 0) p.hh = h + Math.PI; }
+    p.z = act ? () => z(u) : z; return p;
+  }
   function spawn(px, py, stores, far) {
+    if (hl && Math.random() < .5) { const p = onDeck(px, py); if (p) return p; }
     if (mate) { const p = mate; mate = null; if (!solid(p.x, p.y)) return p.make(); }
     let x, y, h, len, act = 0; const r = Math.random();
     const P = plaza.length && Math.hypot(plaza[0][0] - px, plaza[0][1] - py) < 420 && Math.random() < .78 ? pick(plaza) : null;
@@ -107,7 +116,7 @@ export function makeCrowd(scene, movers, touch, height, solid) {
     step(dt, cam, on, stores, near, calm) {
       if (!on) { if (L.length) wipe(); return; } if (!asked) { asked = 1; load().catch(e => console.warn('The people did not load: ' + e.message)); } if (!kit) return;
       const px = cam.position.x, py = -cam.position.z, pz = cam.position.y, E = cam.matrixWorld.elements, fx = -E[8], fy = -E[9], fz = -E[10], cone = Math.cos(Math.min(1.5, Math.atan(Math.hypot(1, cam.aspect) * Math.tan(cam.fov * Math.PI / 360)) + .06));
-      const crowded = plaza.length && Math.hypot(plaza[0][0] - px, plaza[0][1] - py) < 420, want = Math.min(N, crowded ? N : stores.length * 1.1 | 0), first = L.length < want * .5;
+      const crowded = plaza.length && Math.hypot(plaza[0][0] - px, plaza[0][1] - py) < 420, paths = west && west.ready ? west.paths.reduce((n, p) => n + (Math.hypot(p[0] - px, p[1] - py) < 130), 0) : 0, want = Math.min(N, crowded ? N : (stores.length * 1.1 | 0) + paths * 5); hl = paths > 0; const first = L.length < want * .5;
       if (L.length < want) for (let k = 0; k < (first ? 60 : 6) && L.length < want; k++) { const p = spawn(px, py, stores, !first); if (p) L.push(p); }
       for (const l of kit.lods) for (const o of l) o.count = 0;
       for (let i = L.length - 1; i >= 0; i--) {
@@ -117,8 +126,8 @@ export function makeCrowd(scene, movers, touch, height, solid) {
           else p.ph += dt / C.dur;
         }
         // step aside for the viewer
-        let ox = 0, oy = 0; const ex = x - px, ey = y - py, d2 = Math.hypot(ex, ey); if (near && d2 < 2.2) { const r = (2.2 - d2) / (d2 || 1) * .7; ox = ex * r; oy = ey * r; if (solid(x + ox, y + oy)) ox = oy = 0; }
-        x += ox; y += oy; const z = height(x, y), X = x - px, Y = z + .9 - pz, Z = -y - cam.position.z, D = Math.hypot(X, Y, Z); if (near && D < .8) continue;
+        let ox = 0, oy = 0; const ex = x - px, ey = y - py, d2 = Math.hypot(ex, ey); if (near && d2 < 2.2) { const r = (2.2 - d2) / (d2 || 1) * .7; ox = ex * r; oy = ey * r; if (!p.z && solid(x + ox, y + oy)) ox = oy = 0; }
+        x += ox; y += oy; const z = p.z ? p.z(p.u) : height(x, y), X = x - px, Y = z + .9 - pz, Z = -y - cam.position.z, D = Math.hypot(X, Y, Z); if (near && D < .8) continue;
         const f = ((p.ph % 1) + 1) % 1 * C.n, f0 = Math.floor(f) % C.n, f1 = (f0 + 1) % C.n;
         e.set(0, Math.PI - p.hh, 0); q.setFromEuler(e); M.compose(v.set(x, z, -y), q, s.set(p.k, p.k, p.k));
         const put = o => { if (o.count >= o.cap) return; const n = o.count++; M.toArray(o.instanceMatrix.array, n * 16); o.geometry.attributes.iA.setXYZW(n, C.row + f0, C.row + f1, f - Math.floor(f), 0); if (o.geometry.attributes.iT) o.geometry.attributes.iT.setXYZW(n, ...p.tint); };

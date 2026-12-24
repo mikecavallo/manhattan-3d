@@ -2,6 +2,7 @@
 // Meshes come from Open Robotics models released to the public domain (CC0), reworked by tools/movers/cars.py and carpack.py.
 import * as THREE from './lib/three.module.js';
 import { U, NOISE, addGlow } from './materials.js';
+import { mesh } from './movers.js';
 
 // g: mesh, tex: paint and lamp maps, s: scale, len: bumper to bumper
 const T = [
@@ -16,7 +17,7 @@ export function makeCars(scene, movers, touch) {
     const J = await (await fetch('data/cars/cars.json')).json(), aniso = touch ? 2 : 8;
     const tex = async n => { const b = await createImageBitmap(await (await fetch(`data/cars/${n}.webp`)).blob(), touch ? { resizeWidth: 512, colorSpaceConversion: 'none' } : { colorSpaceConversion: 'none' }), t = new THREE.Texture(b); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = aniso; t.onUpdate = () => { b.close(); t.onUpdate = null; }; t.needsUpdate = true; return t; };
     const [wheels, geos, ...maps] = await Promise.all([tex('wheels'), Promise.all(J.map(async (m, i) => {
-      const ab = await (await fetch(`data/cars/${i}.bin`)).arrayBuffer(), [nv, a, b] = new Uint32Array(ab, 0, 3), D = new DataView(ab, 12, nv * 20), po = new Int16Array(nv * 4), no = new Int8Array(nv * 4), uv = new Uint16Array(nv * 2), ax = new Int16Array(nv * 2);
+      const ab = await mesh(`data/cars/${i}.txt`), [nv, a, b] = new Uint32Array(ab, 0, 3), D = new DataView(ab, 12, nv * 20), po = new Int16Array(nv * 4), no = new Int8Array(nv * 4), uv = new Uint16Array(nv * 2), ax = new Int16Array(nv * 2);
       for (let k = 0; k < nv; k++) { const o = k * 20; for (let c = 0; c < 3; c++) { po[k * 4 + c] = D.getInt16(o + c * 2, true); no[k * 4 + c] = D.getInt8(o + 8 + c); } po[k * 4 + 3] = D.getUint8(o + 11); uv[k * 2] = D.getUint16(o + 12, true); uv[k * 2 + 1] = D.getUint16(o + 14, true); ax[k * 2] = po[k * 4 + 3] === 2 ? -9 : D.getInt16(o + 16, true); ax[k * 2 + 1] = D.getInt16(o + 18, true); }
       const at = { position: new THREE.BufferAttribute(po, 4), normal: new THREE.BufferAttribute(no, 4, true), aU: new THREE.BufferAttribute(uv, 2, true), aX: new THREE.BufferAttribute(ax, 2) }, all = new Uint16Array(ab.slice(12 + nv * 20));
       return { at, hi: new THREE.BufferAttribute(all.slice(0, a), 1), lo: new THREE.BufferAttribute(all.slice(a, a + b), 1) };

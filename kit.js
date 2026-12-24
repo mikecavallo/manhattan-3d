@@ -2,7 +2,7 @@
 // Local frame of a landmark: x along its long street axis, y to the left, z up from the building's base. Metres.
 import earcut from './lib/earcut.js';
 
-export const M = { stone: 0, steel: 1, copper: 2, gold: 3, glass: 4, concrete: 5, brick: 6, bronze: 7, slate: 8, lamp: 9, rock: 10, white: 11, dark: 12, mirror: 13, ashlar: 14, crown: 16 };
+export const M = { stone: 0, steel: 1, copper: 2, gold: 3, glass: 4, concrete: 5, brick: 6, bronze: 7, slate: 8, lamp: 9, rock: 10, white: 11, dark: 12, mirror: 13, ashlar: 14, crown: 16, rose: 17 };
 const TAU = Math.PI * 2;
 
 export class Kit {

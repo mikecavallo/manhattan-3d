@@ -1,5 +1,5 @@
 # Step 2 of 2: rounds off the low-poly bodies with curved patches and packs near and far versions for cars.js.
-import numpy as np,json,struct,sys
+import numpy as np,json,struct,sys,base64
 D=sys.argv[1].rstrip('/')+'/'
 def pn(P,U,N,EX,crease):
     # one curved-patch subdivision; edges between differing normals stay straight so nothing cracks
@@ -46,5 +46,5 @@ for i,m in enumerate(meta):
     lo=(P,U,N,(WC,KD));hi=lo;Cr=creases(P,N);lv=2 if m['n'] in('sedan','hatch','pickup') else 1
     H=(P,U,N,[WC,KD],Cr)
     for _ in range(lv):H=pn(*H)
-    hi=(H[0],H[1],H[2],tuple(H[3]));by,nv,cnt=pack([hi,lo]);open(D+f'{i}.bin','wb').write(by);ax=sorted({(round(float(a[1]),2),round(float(a[2]),3)) for a in WC[wh]});m['axles']=ax;print(m['n'],'verts',nv,'tris',[c//3 for c in cnt],'kB',len(by)//1024,ax)
+    hi=(H[0],H[1],H[2],tuple(H[3]));by,nv,cnt=pack([hi,lo]);open(D+f'{i}.txt','wb').write(base64.b64encode(by));ax=sorted({(round(float(a[1]),2),round(float(a[2]),3)) for a in WC[wh]});m['axles']=ax;print(m['n'],'verts',nv,'tris',[c//3 for c in cnt],'kB',len(by)//1024,ax)
 json.dump(meta,open(D+'cars.json','w'))

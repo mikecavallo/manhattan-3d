@@ -159,13 +159,18 @@ export function treeMaterial(far) {
 }
 
 // Storefront: glass, door, mullions and a sign band whose text comes from an atlas.
+// Brand artwork: one sheet of 408x102 signs, five to a row, then 160x160 hanging signs, twelve to a row (tools/logos).
+export const LOGO = { sheet: { value: null }, size: { value: new THREE.Vector3(2048, 6484, 5202) } };
+const LOGOF = `uniform sampler2D tLogo;uniform vec3 logoS;vec3 cellAt(vec2 o,vec2 d,vec2 q,float px){vec2 p=o+vec2(clamp(q.x,.006,.994)*d.x,(1.-clamp(q.y,.012,.988))*d.y);return textureLod(tLogo,vec2(p.x/logoS.x,1.-p.y/logoS.y),clamp(log2(max(px,1e-3)),0.,3.)).rgb;}`;
 export function storeMaterial(atlas, cols, rows) {
   const m = new THREE.MeshStandardMaterial({ roughness: .5 });
   m.onBeforeCompile = s => {
-    glowU(s); s.uniforms.tAtlas = { value: atlas }; s.uniforms.night = U.night;
+    glowU(s); s.uniforms.tAtlas = { value: atlas }; s.uniforms.night = U.night; s.uniforms.tLogo = LOGO.sheet; s.uniforms.logoS = LOGO.size;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 iA;attribute vec3 iC;varying vec3 vP;varying vec4 vA;varying vec3 vC;varying vec3 vWp;varying float vF;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvA=iA;vC=iC;vP=vec3((position.x+.5)*iA.y,position.y,position.z);vF=step(.5,normal.z);vWp=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vP;varying vec4 vA;varying vec3 vC;varying vec3 vWp;varying float vF;uniform sampler2D tAtlas;uniform float night;vec3 sE=vec3(0.);float sR=.55;\n${NOISE}${GLOW}
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vP;varying vec4 vA;varying vec3 vC;varying vec3 vWp;varying float vF;uniform sampler2D tAtlas;uniform float night;vec3 sE=vec3(0.);float sR=.55;
+${NOISE}${GLOW}${LOGOF}
+
       float br(float p,float a,float b,float w){return smoothstep(a-w,a+w,p)-smoothstep(b-w,b+w,p);}`)
       .replace('#include <color_fragment>', `
         float w=vA.y,slot=floor(vA.x+.5),kind=vA.z,sd=vA.w;vec2 f=max(fwidth(vP.xy),vec2(1e-4));
@@ -179,11 +184,15 @@ export function storeMaterial(atlas, cols, rows) {
           float dg=br(vP.x,dx+.1,dx+dw-.1,f.x)*br(vP.y,.18,2.35,f.y);
           g=mix(g,dg,dr);
           float dep=vn(vec2(vP.x*1.7+sd*40.,vP.y*2.3));
-          vec3 inn=mix(vec3(.10,.09,.08),mix(vec3(.62,.50,.36),vC,.35),dep*dep*.8)*(.5+.5*smoothstep(0.,2.4,vP.y));
+          float up=smoothstep(.3,2.7,vP.y),shelf=step(.72,fract(vP.y*1.9+sd*3.))*step(vP.y,1.9);vec3 inn=mix(vec3(.05,.045,.04),mix(vec3(.46,.37,.27),vC,.25),dep*dep*.75)*(.45+.55*up)*(1.-.45*shelf);
           c=mix(frame,inn,g*vF);sR=mix(.5,.12,g);
-          sE+=mix(vec3(1.,.80,.52),vec3(.9,.95,1.),step(.7,sd))*g*vF*(.10+night*(.55+.5*dep));
+          sE+=mix(vec3(1.,.76,.47),vec3(.86,.93,1.),step(.7,sd))*g*vF*(.035+night*(.10+.5*up*(.4+.6*dep))*(1.-.6*shelf));
         } else if(vP.y<ty){
           c=vC;float e=br(vP.y,by+.04,ty-.04,f.y)*br(vP.x,.04,w-.04,f.x);c=mix(vC*.6,vC,e);
+          if(slot<-50.&&vF>.5){ // a chain's own sign, 3.2 m wide where the shop front allows it
+            float id=-slot-100.;vec2 o=vec2(mod(id,5.)*408.,floor(id/5.)*102.),d=vec2(408.,102.);float W=min(3.35,w-.16),H=W*.25;vec2 q=vec2((vP.x-w*.5)/W+.5,(vP.y-(by+ty)*.5)/H+.5);
+            c=cellAt(o,d,clamp(q,0.,1.),max(f.x/W*408.,f.y/H*102.));vec2 k=step(vec2(0.),q)*step(q,vec2(1.));if(k.x*k.y<.5)c=cellAt(o,d,vec2(.0),1.);c*=.93;sE+=c*night*.5;
+          }
           if(slot>=0.&&vF>.5){
             vec2 q=vec2((vP.x-.12)/(w-.24),(vP.y-by-.06)/(ty-by-.12));
             if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.){float cc=mod(slot,${cols}.),rr=floor(slot/${cols}.);
@@ -199,6 +208,21 @@ export function storeMaterial(atlas, cols, rows) {
       .replace('#include <emissivemap_fragment>', '{vec3 gn=normalize(cross(dFdx(vWp),dFdy(vWp)));totalEmissiveRadiance+=sE+diffuseColor.rgb*(glowAt(vWp,gn,.03)*.8+vec3(1.,.74,.46)*night*.16);}');
   };
   m.customProgramCacheKey = () => 'store';
+  return m;
+}
+
+// Hanging signs of the big chains, square or round, lit from inside after dark.
+export function bladeMaterial() {
+  const m = new THREE.MeshStandardMaterial({ roughness: .45 });
+  m.onBeforeCompile = s => {
+    glowU(s); s.uniforms.night = U.night; s.uniforms.tLogo = LOGO.sheet; s.uniforms.logoS = LOGO.size;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float iB;attribute float aS;varying vec3 vQ;varying float vB;varying vec3 vWp;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvB=iB;vQ=vec3(.5-position.z*sign(normal.x),position.y+.5,aS*step(.5,abs(normal.x)));vWp=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vQ;varying float vB;varying vec3 vWp;uniform float night;vec3 sE=vec3(0.);${LOGOF}\n${GLOW}`)
+      .replace('#include <color_fragment>', `vec3 c=vec3(.07,.075,.08);if(vQ.z>.5){float id=floor(vB+.5);vec2 q=vQ.xy,f=fwidth(q);c=cellAt(vec2(mod(id,12.)*160.,logoS.z+floor(id/12.)*160.),vec2(160.),q,max(f.x,f.y)*160.)*.93;sE+=c*night*.75;}diffuseColor.rgb=c;`)
+      .replace('#include <emissivemap_fragment>', '{vec3 gn=normalize(cross(dFdx(vWp),dFdy(vWp)));totalEmissiveRadiance+=sE+diffuseColor.rgb*(glowAt(vWp,gn,.03)*.8+vec3(1.,.74,.46)*night*.16);}');
+  };
+  m.customProgramCacheKey = () => 'blade';
   return m;
 }
 
