@@ -273,13 +273,15 @@ function buildBridges(list, big) {
   const P = [], C = [], I = []; let n = 0; const c = new THREE.Color();
   const quad = (a, b, d, e, col) => { c.set(col); for (const v of [a, b, d, e]) { P.push(...v); C.push(c.r, c.g, c.b); } I.push(n, n + 1, n + 2, n, n + 2, n + 3); n += 4; };
   const beam = (a, b, r, col) => { const d = v1.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(), u = Math.abs(d.y) > .9 ? v2.set(1, 0, 0) : v2.set(0, 1, 0), s = new THREE.Vector3().crossVectors(d, u).normalize().multiplyScalar(r), t = new THREE.Vector3().crossVectors(d, s).normalize().multiplyScalar(r), q = (o, i, j) => [o[0] + s.x * i + t.x * j, o[1] + s.y * i + t.y * j, o[2] + s.z * i + t.z * j]; for (const [i, j, k, l] of [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]]) quad(q(a, i, j), q(b, i, j), q(b, k, l), q(a, k, l), col); };
+  // the deck between two bridge towers hangs from cables: no columns there
+  const hung = (x, y) => big.some(b => { const dx = b.b[0] - b.a[0], dy = b.b[1] - b.a[1], L = dx * dx + dy * dy, u = ((x - b.a[0]) * dx + (y - b.a[1]) * dy) / L; return u > -.01 && u < 1.01 && Math.abs((x - b.a[0]) * dy - (y - b.a[1]) * dx) / Math.sqrt(L) < (b.w || 13) + 14; });
   for (const b of list) {
     const ty = b[0], w = b[1] / 20, hl = /High Line/.test(b[2]), top = ty === 2 ? 0x5d5a55 : ty === 1 ? (hl ? 0x9d978a : 0xa39d92) : 0x505154, side = ty === 2 ? 0x4c5a50 : 0x8a867d, V = []; for (let i = 3; i < b.length; i += 3) V.push([b[i] / 10, b[i + 1] / 10, b[i + 2] / 10]);
     let pl, pr, since = 9;
     V.forEach((v, i) => {
       const a = V[Math.max(0, i - 1)], d = V[Math.min(V.length - 1, i + 1)], dx = d[0] - a[0], dy = d[1] - a[1], L = Math.hypot(dx, dy) || 1, ox = -dy / L * w, oy = dx / L * w, l = [v[0] + ox, v[2] + .12, -(v[1] + oy)], r = [v[0] - ox, v[2] + .12, -(v[1] - oy)], dn = (q, h) => [q[0], q[1] + h, q[2]];
       if (i) { quad(pr, r, l, pl, top); quad(dn(pl, .9), dn(l, .9), dn(l, -1), dn(pl, -1), side); quad(dn(pr, -1), dn(r, -1), dn(r, .9), dn(pr, .9), side); quad(dn(pl, -1), dn(l, -1), dn(r, -1), dn(pr, -1), 0x5a5751); }
-      const g = height(v[0], v[1]); since++; if (ty !== 1 && v[2] - g > 4 && v[2] - g < 45 && since > 3 && tileAt(v[0], v[1]) && g > 1) { since = 0; for (const s of [-.75, .75]) beam([v[0] + ox * s, g - 1, -(v[1] + oy * s)], [v[0] + ox * s, v[2] - .8, -(v[1] + oy * s)], ty === 2 ? .35 : .6, ty === 2 ? 0x55645a : 0x9b968c); }
+      const g = height(v[0], v[1]); since++; if (ty !== 1 && !hung(v[0], v[1]) && v[2] - g > 4 && v[2] - g < 45 && since > 3 && tileAt(v[0], v[1]) && g > 1) { since = 0; for (const s of [-.75, .75]) beam([v[0] + ox * s, g - 1, -(v[1] + oy * s)], [v[0] + ox * s, v[2] - .8, -(v[1] + oy * s)], ty === 2 ? .35 : .6, ty === 2 ? 0x55645a : 0x9b968c); }
       pl = l; pr = r;
     });
   }
