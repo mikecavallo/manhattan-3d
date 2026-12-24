@@ -171,6 +171,7 @@ const sph = (r, x, y, z, s = 8) => new THREE.SphereGeometry(r, s, s * .7 | 0).tr
 function blob(r, d, x, y, z, sq) { const g = new THREE.IcosahedronGeometry(r, d), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const a = p.getX(i), b = p.getY(i), c = p.getZ(i), k = 1 + .16 * Math.sin(a * 23 + b * 17) * Math.cos(c * 19 + b * 11); p.setXYZ(i, a * k + x, b * k * sq + y, c * k + z); }
   const n = g.attributes.normal; for (let i = 0; i < p.count; i++) { const v = new THREE.Vector3(p.getX(i) - x * .3, p.getY(i) - .58, p.getZ(i) - z * .3).normalize(); n.setXYZ(i, v.x, v.y, v.z); } return g; }
 const farTree = merge([[cyl(.012, .019, .4, 0, 0, 0, 4), 0x5a4632], [blob(.3, 1, 0, .66, 0, 1.05), 0x728c50]]);
+const tinyTree = merge([[new THREE.CylinderGeometry(.014, .02, .4, 3, 1, true).translate(0, .2, 0), 0x5a4632], [blob(.32, 0, 0, .66, 0, 1.05), 0x728c50]]); // a few pixels tall past 800 m: a quarter of the triangles
 const nearTree = merge([[cyl(.010, .019, .5, 0, 0, 0, 7), 0x5b4a3a], [cyl(.004, .009, .3, 0, 0, 0, 5).rotateZ(.6).translate(0, .36, 0), 0x5b4a3a], [cyl(.004, .009, .3, 0, 0, 0, 5).rotateZ(-.55).rotateY(1).translate(0, .33, 0), 0x5b4a3a],
   [blob(.2, 2, 0, .8, 0, .95), 0x86a55c], [blob(.19, 2, .15, .62, .05, .9), 0x7d9c55], [blob(.19, 2, -.14, .64, .08, .9), 0x82a158], [blob(.18, 2, .02, .6, -.16, .9), 0x779650], [blob(.15, 2, -.05, .5, .14, .85), 0x74914d]]);
 const farTreeMat = treeMaterial(true), nearTreeMat = treeMaterial(false);
@@ -520,7 +521,7 @@ function stream() {
     if (t.core && low && t.d < 60 && !t.detReq && t.gsize >= 1024) { const q = v => clamp(Math.round((v - DW / 2) / 32) * 32, 0, TS - DW), sub = [q(px - t.x0), q(py - t.y0), DW]; if (sub.join() !== t.detAt) { t.detReq = 1; wOf(t.k).postMessage({ t: 'paint', k: t.k, size: touch ? 1536 : 2048, sub }); } }
     else if (t.detAt && (t.d > 160 || !low && pz > 400)) { t.det.tDet.value.dispose(); t.det.tDet.value = null; t.det.detR.value.w = 0; t.detAt = null; }
     const gr = t.core ? (t.d < 900 ? 1 : 2) : 8; if (gr !== t.gres) { t.ground.geometry.dispose(); t.ground.geometry = groundGeo(t.h, gr); t.gres = gr; }
-    if (t.treem) t.treem.visible = t.d < (touch ? 2200 : 5200);
+    if (t.treem) { t.treem.visible = t.d < (touch ? 2200 : 5200); t.treem.geometry = t.d > 800 ? tinyTree : farTree; }
     if (!t.b) return;
     if (t.d < NR && i < 40) { t.wantNear = true; if (!t.near && !t.nearReq && jobs < 4) { t.nearReq = true; jobs++; wOf(t.k).postMessage({ t: 'near', k: t.k }); } }
     else if (t.d > NR * 1.35) { t.wantNear = false; if (t.near) { t.grp.remove(t.near); t.near.geometry.dispose(); t.near = null; t.roof = null; t.far.visible = true; shadowDirty = true; } }

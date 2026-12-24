@@ -59,6 +59,7 @@ npm i playwright simple-icons
 python3 fetch.py /path/to/work                                    # Wikimedia Commons artwork, licenses, CREDITS.md
 node icons.mjs /path/to/work node_modules/simple-icons/icons
 python3 build.py /path/to/work ../../data                         # logos.webp and logos.json
+cp CREDITS.md ../../data/logos-credits.txt                          # the About panel links to this copy
 ```
 
 A brand with no free artwork on Commons (Chipotle, Joe & The Juice, Luckin) keeps a plain lettered sign in its own color. Logos are trademarks of their owners; see `logos/CREDITS.md`.

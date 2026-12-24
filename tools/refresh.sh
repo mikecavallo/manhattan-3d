@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rebuild manhattan/data from the public sources. Needs about 6 GB of disk and 12 GB of RAM.
+# Rebuild ../data from the public sources. Needs about 6 GB of disk and 12 GB of RAM.
 # Usage: ./refresh.sh /path/to/empty/work/folder
 set -euo pipefail
 T=$(cd "$(dirname "$0")" && pwd); export MANHATTAN_WORK=${1:?give a work folder}
@@ -9,3 +9,4 @@ curl -fL -o osm/ny.osm.pbf https://download.bbbike.org/osm/bbbike/NewYork/NewYor
 python3 "$T/soda.py" soda; python3 "$T/ov.py"; python3 "$T/osm.py"
 for i in 12 13 19; do python3 "$T/gmlparse.py" $i; done
 for s in img terrain chm bld ground places pack ortho finish ghosts times_square ads walls; do echo "== $s"; python3 "$T/$s.py"; done
+python3 "$T/west.py" "$T/../data/west.json" "$T/../data/bridges.json" "$T/../data/b"

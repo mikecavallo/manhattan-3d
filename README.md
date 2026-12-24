@@ -1,1 +1,192 @@
-# manhattan-3d
+# Manhattan in 3D
+
+All of Manhattan in a browser tab. 45,600 buildings at their surveyed positions and heights, the real street grid, the parks, the bridges, and about 36,700 named shops and businesses. Fly over it, drop to the sidewalk, and walk.
+
+![Hudson Yards from the air: the rail yard full of trains, the Vessel, and the High Line](docs/hudson-yards.jpg)
+
+No accounts, no API keys, no build step. It is plain JavaScript, WebGL, and a folder of data.
+
+## Run it
+
+You need [Git](https://git-scm.com), [Python 3](https://www.python.org), and a recent desktop browser.
+
+```bash
+git clone https://github.com/mikecavallo/manhattan-3d.git
+```
+
+```bash
+cd manhattan-3d
+```
+
+```bash
+python3 -m http.server 8000
+```
+
+Open <http://localhost:8000>. Double-clicking `index.html` will not work, because browsers block module scripts and data files opened straight from disk.
+
+The folder is static, so any web host will serve it as is.
+
+## Controls
+
+It plays like Minecraft. The mouse is your head, WASD is your feet. No button to hold.
+
+| Input | What it does |
+| --- | --- |
+| Mouse | Look around |
+| `W` `A` `S` `D` | Move |
+| Arrow keys | Walk forward and back, turn left and right |
+| `Shift`, or double-tap `W` | Run |
+| `Space` | Jump |
+| `Space` twice | Start or stop flying |
+| `Space` / `Shift` while flying | Up / down |
+| Click | See what you are aiming at: address, year, floors, height, shops |
+| Double-click | Go down to that street |
+| `M` | Switch to a map you can drag |
+| `E` | Hold the view still and free the pointer |
+| `/` | Search for an address, store, park or building |
+| `H` | Show or hide the controls |
+| `Esc` | Let go of the mouse, close a card, or go back up |
+
+![Aiming at the Flatiron Building opens a card with its height, floors, year and architect](docs/controls.jpg)
+
+On a phone, drag to look and use the on-screen arrows to walk.
+
+The slider at the bottom sets the time of day. **Drive** takes you down the street by itself, **Traffic** and **Labels** turn those on and off, and the buttons along the top jump to well-known places.
+
+## What you will see
+
+### Street level
+
+Walls are drawn per pixel, with recessed windows, sills, air conditioners and lit rooms behind the glass. Brownstones get stoops and tenements get fire escapes. Cars, cabs and buses follow the direction of each street, and brake for you. People walk, stand around, talk and text.
+
+![An avenue in Midtown South with storefronts, pedestrians and traffic](docs/avenue.jpg)
+
+### Shops with their own signs
+
+About 250 chains carry their real logo over the window, and 90 of them also on a sign that hangs over the sidewalk. Everyone else gets a lettered sign with their name. Signs light up at night.
+
+![A Chick-fil-A corner at night, with T-Mobile and McDonald's down the block](docs/shops.jpg)
+
+### Times Square
+
+The screens hang on the real surveyed walls. The ads scroll, the tickers run, and the light spills onto the street. The brands and ads on the screens are made up.
+
+![Times Square at night](docs/times-square.jpg)
+
+### The High Line
+
+The whole park from Gansevoort Street to 34th Street, up on its columns: plank paths, planting beds, old rails, benches and railings. You can walk all of it. Press **High Line** at the top.
+
+![Walking the High Line between brick buildings in the West 20s](docs/high-line.jpg)
+
+It bends around the West Side Yard, where 169 commuter rail cars are parked on the mapped tracks.
+
+![The High Line curving around the rail yard, with Hudson Yards behind](docs/rail-yard.jpg)
+
+### The parks
+
+Trees come from the city tree census and a one-meter canopy map, so Central Park has its real clearings, paths, roads and ponds.
+
+![Central Park from the south](docs/central-park.jpg)
+
+### Landmarks
+
+33 landmarks have hand-built parts: the Vessel, the Chrysler crown, the Statue of Liberty, Grand Central, the Flatiron, the Guggenheim, the Oculus and others. Another 26 keep the surveyed shape with their own windows, materials and night lighting.
+
+| | |
+| --- | --- |
+| ![The Vessel at Hudson Yards](docs/vessel.jpg) | ![The Flatiron Building](docs/flatiron.jpg) |
+| ![The Statue of Liberty](docs/liberty.jpg) | ![The Brooklyn Bridge and Lower Manhattan](docs/brooklyn-bridge.jpg) |
+
+![The skyline at night](docs/night.jpg)
+
+## What is real and what is not
+
+This is the part worth reading before you trust a detail.
+
+**Measured.** Building footprints, heights and most roof shapes. Streets, sidewalks, parks, shoreline, terrain, bridges, subway entrances, hydrants, trees. Rooftops use 2024 aerial photos.
+
+**Listed.** Shop names and places, from OpenStreetMap, city restaurant inspections and Overture Maps, downloaded in December 2026. Shops open and close every week. Some will be wrong, missing, or one door off.
+
+**Built by hand.** The landmarks. Main dimensions follow the survey or published figures. Statues and small ornament are simplified.
+
+**Generated.** Every other facade. Material, window size, floor height and style come from the building's recorded age, use, class and floor count. The result is typical of that kind of building. It is not a copy of that building's front.
+
+**Made up.** People, traffic, plants on the High Line, the ads in Times Square, which trains are parked, and what you see through the windows.
+
+Buildings across the rivers are plain blocks, there to fill the horizon.
+
+## How it works
+
+```text
+index.html       page, styles, controls, About panel
+app.js           camera, movement, streaming, search, streets, traffic, day and night
+worker.js        turns packed footprints into meshes, off the main thread
+facade.js        the wall shader: windows, rooms, brick, stone, glass, metal
+materials.js     storefronts, signs, water, ground, sky
+details.js       stoops, fire escapes, lobby doors, canopies
+landmarks.js     per-building overrides, keyed by the city's building number (BIN)
+monuments.js     hand-built landmark geometry
+kit.js           modeling helpers for monuments.js
+times.js         Times Square screens, ads and tickers
+west.js          the High Line and the rail yard
+cars.js          vehicles
+people.js        pedestrians and how they move
+movers.js        shadows and loading shared by cars.js and people.js
+lib/             three.js, earcut, fonts
+data/            everything the page loads (about 80 MB, fetched as you move)
+tools/           the scripts that make data/
+```
+
+A few choices that matter:
+
+- **Streaming.** The island is cut into 512 m tiles. Far tiles are simplified blocks. Near tiles get full walls, storefronts and street furniture, built in web workers so the view does not freeze.
+- **Windows are not geometry.** The wall shader traces each window as a small box with a room behind it. That is how 45,600 buildings can have depth without billions of triangles.
+- **People and cars are instanced.** Walk cycles are stored in a texture and played on the GPU.
+- **Logos share one sheet.** All of them sit in a single image, so a block full of shops costs one texture.
+
+## Rebuild the data
+
+You only need this to refresh the city. It wants about 6 GB of disk and 12 GB of memory.
+
+```bash
+cd tools
+```
+
+```bash
+./refresh.sh /path/to/an/empty/work/folder
+```
+
+[`tools/README.md`](tools/README.md) covers each step, and how to change the ads, facades, landmarks, logos, people and vehicles.
+
+## Limits
+
+- It wants a real graphics card. It has not been measured across a range of machines yet, so expect to find the slow spots yourself.
+- A dense view draws around four million triangles. If it stutters, turn **Traffic** off or fly higher.
+- You cannot go inside buildings.
+- Cars do not stop at traffic lights. Very New York, but not on purpose.
+- Some big chains (Chipotle and CAVA among them) have no freely licensed logo artwork, so they keep a plain lettered sign.
+
+## Sources and licenses
+
+| What | Source | Terms |
+| --- | --- | --- |
+| Footprints, heights, tax lots, trees, sidewalks, restaurants, landmarks, terrain, aerial photos | [NYC Open Data](https://opendata.cityofnewyork.us) and City of New York agencies | NYC Open Data terms |
+| Roof shapes | [NYC 3-D Building Model](https://data.cityofnewyork.us/d/tnru-abg2) | NYC Open Data terms |
+| Streets, bridges, building parts, shops, High Line, rail tracks | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) | ODbL |
+| Places | [Overture Maps Foundation](https://overturemaps.org) | CDLA Permissive 2.0 and source terms |
+| Subway entrances | MTA | MTA open data terms |
+| Tree canopy heights | Meta and World Resources Institute | CC BY 4.0 |
+| Brick, stone and concrete textures | [Poly Haven](https://polyhaven.com) | CC0 |
+| People | [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) | [MIT](data/people/LICENSE.txt) |
+| Vehicles | [Open Robotics](https://app.gazebosim.org/openrobotics/fuel/models) | CC0 |
+| Photos in the Times Square ads | [Lorem Picsum](https://picsum.photos) and Unsplash photographers | Unsplash license |
+| Shop logos | [Wikimedia Commons](https://commons.wikimedia.org) and [Simple Icons](https://simpleicons.org) | [Listed one by one](tools/logos/CREDITS.md) |
+| 3D engine | [three.js](https://threejs.org) | [MIT](lib/LICENSE.txt) |
+| Fonts | Anton, Archivo Black, Playfair Display | [OFL](lib/fonts/OFL.txt) |
+
+If you reuse the map data, keep the OpenStreetMap credit. The ODbL requires it.
+
+Logos and store names are trademarks of their owners. They appear only on the real locations they belong to. None of these companies is involved in, or endorses, this project.
+
+The code in this repository has no license yet, so normal copyright applies.
