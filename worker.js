@@ -17,6 +17,14 @@ self.onmessage = async e => {
   }
 };
 
+// Shops whose front would sit under hand-built steps stay listed and searchable but are not drawn (width 0).
+function buried(t) {
+  for (const s of t.s) {
+    const r = t.b[s[6]], m = r && MON[r[0] || -1]; if (!m || !m.solid) continue;
+    const a = m.at[2] * Math.PI / 180, C = Math.cos(a), S = Math.sin(a), d = s[4] / 1000, x = t.i * TS + s[2] / 10 + Math.cos(d) - m.at[0], y = t.j * TS + s[3] / 10 + Math.sin(d) - m.at[1], u = x * C + y * S, v = y * C - x * S;
+    if (m.solid.some(q => u > q[0] && u < q[1] && v > q[2] && v < q[3])) s[5] = 0;
+  }
+}
 async function loadBlock(m) {
   const res = await fetch(m.url);
   if (!res.ok) throw new Error('HTTP ' + res.status + ' for ' + m.url);
@@ -27,7 +35,7 @@ async function loadBlock(m) {
     const h = new Float32Array(N * N);
     for (let r = 0; r < N; r++) { let v = 0; for (let c = 0; c < N; c++) { v += t.h[r * N + c]; h[r * N + c] = v / 10; } }
     t.h = h; t.i = i; t.j = j;
-    if (t.b) fixUp(t.b);
+    if (t.b) { fixUp(t.b); if (t.s) buried(t); }
     if (t.g) { t.g = Int32Array.from(t.g); decodeIndex(t); }
     tiles.set(k, t);
     const tr = [];
