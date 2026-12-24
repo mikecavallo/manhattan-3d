@@ -4,6 +4,8 @@ All of Manhattan in a browser tab. 45,600 buildings at their surveyed positions 
 
 ![Hudson Yards from the air: the rail yard full of trains, the Vessel, and the High Line](docs/hudson-yards.jpg)
 
+**[Open it in your browser](https://mikecavallo.github.io/manhattan-3d/)**
+
 No accounts, no API keys, no build step. It is plain JavaScript, WebGL, and a folder of data.
 
 ## Run it
