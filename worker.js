@@ -1,5 +1,7 @@
 // Tile worker: downloads data blocks, turns city records into meshes, and paints ground textures.
 import earcut from './lib/earcut.js';
+import { lmOf, fixUp } from './landmarks.js';
+import { MON, Kit } from './monuments.js';
 
 const TS = 512, N = 65;                 // tile size in metres, terrain samples per side (8 m)
 const tiles = new Map();                // "i_j" -> parsed tile
@@ -25,6 +27,7 @@ async function loadBlock(m) {
     const h = new Float32Array(N * N);
     for (let r = 0; r < N; r++) { let v = 0; for (let c = 0; c < N; c++) { v += t.h[r * N + c]; h[r * N + c] = v / 10; } }
     t.h = h; t.i = i; t.j = j;
+    if (t.b) fixUp(t.b);
     if (t.g) { t.g = Int32Array.from(t.g); decodeIndex(t); }
     tiles.set(k, t);
     const tr = [];
@@ -108,17 +111,22 @@ function buildings(t, far) {
       }
       parts.push({ s, zt, rings });
     }
-    const big = parts.length > 1;
+    const big = parts.length > 1, rec = t.b[b], lm = lmOf(rec), mon = lm && MON[rec[0] || -1], e = rec[8] / 10;
+    const kit = lm && new Kit(B, b, mon ? mon.at[0] - t.i * TS : rec[16], mon ? mon.at[1] - t.j * TS : rec[17], e, mon ? mon.at[2] : -28.9, far);
+    if (lm) lm.kit = kit;
     for (const q of parts) {
       let rings = q.rings;
-      if (far) {
+      if (mon && mon.drop) { let z = -1e9, x = 0, y = 0; for (const v of rings[0]) { z = Math.max(z, v[2] - e); x += v[0]; y += v[1]; } const c = kit.inv(x / rings[0].length, y / rings[0].length), n = mon.drop(z, c[0], c[1], Math.abs(area2(rings[0]))); if (n === true) continue; if (n > 0) for (const v of rings[0]) v[2] = Math.min(v[2], e + n); }
+      if (far && !lm) {
         const a = Math.abs(area2(rings[0]));
         if (big && a < 30 && q.zt < 60) continue;
         if (!q.s) rings = rings.filter((r, i) => !i || Math.abs(area2(r)) > 60).map(r => simplify(r, q.zt > 120 ? .7 : 1.1));
       }
       for (const R of rings) wall(B, t, R, b, far, big);
-      roof(B, rings, b, q.s);
+      roof(B, rings, b, q.s, lm, rec[9]);
+      if (lm && !q.s && !far && lm.f[0].kind < 8.5) coping(B, rings[0], b, lm);
     }
+    if (mon) mon.make(kit, hAt, t);
   }
   return B.done();
 }
@@ -164,14 +172,15 @@ function cornice(B, a, c, nx, ny, L, b, k, e0, e1) {
 
 function wall(B, t, R, b, far, big) {
   const F = R.map((a, i) => { const c = R[(i + 1) % R.length], dx = c[0] - a[0], dy = c[1] - a[1], L = Math.hypot(dx, dy); return a[3] >= 0 && L >= .04 && facesStreet(t, a, c, dy / L, -dx / L); });
-  const r = t.b[b], trim = !far && r[9] < 4 && r[5] > 2 && r[4] < 1945 && r[7] > 85, seed = ((r[0] || b * 7919) * .61803) % 1, ck = (r[9] === 3 ? 1.25 : r[9] === 1 ? .9 : 1) * (.8 + .5 * (seed * 7.7 % 1));
+  const r = t.b[b], lm = lmOf(r), trim = !lm && !far && r[9] < 4 && r[5] > 2 && r[4] < 1945 && r[7] > 85, seed = ((r[0] || b * 7919) * .61803) % 1, ck = (r[9] === 3 ? 1.25 : r[9] === 1 ? .9 : 1) * (.8 + .5 * (seed * 7.7 % 1));
   for (let i = 0; i < R.length; i++) {
     const a = R[i], c = R[(i + 1) % R.length]; if (a[3] < 0) continue;
     const dx = c[0] - a[0], dy = c[1] - a[1], L = Math.hypot(dx, dy); if (L < .04) continue;
     const base0 = a[3] ? a[3] / 10 : hAt(t, a[0], a[1]) - .6, base1 = a[3] ? a[3] / 10 : hAt(t, c[0], c[1]) - .6;
     if (a[2] - base0 < .02 && c[2] - base1 < .02) continue;
     const nx = dy / L, ny = -dx / L;
-    const f = F[i] ? -L : a[3] && !big && t.b[b][9] < 5 ? L + 1e4 : L; // sign and offset tell the shader: street front, lot line, or neither
+    let f = F[i] ? -L : a[3] && !big && !lm && t.b[b][9] < 5 ? L + 1e4 : L; // sign and offset tell the shader: street front, lot line, or neither
+    if (lm && lm.pick) { const q = lm.kit.inv((a[0] + c[0]) / 2, (a[1] + c[1]) / 2), n = lm.kit.dir(nx, ny), v = lm.pick(n[0], n[1], q[0], q[1], Math.max(a[2], c[2]) - r[8] / 10); if (v) f += Math.sign(f) * 2e4 * v; }
     const k = B.v(a[0], a[1], Math.min(base0, a[2]), nx, ny, 0, 0, f, b);
     B.v(c[0], c[1], Math.min(base1, c[2]), nx, ny, 0, L, f, b); B.v(c[0], c[1], c[2], nx, ny, 0, L, f, b); B.v(a[0], a[1], a[2], nx, ny, 0, 0, f, b);
     if (trim && F[i] && L > 2.2 && Math.abs(a[2] - r[8] / 10 - r[7] / 10) < 1.6 && Math.abs(a[2] - c[2]) < .1) { const n = R.length, turn = (j, m) => { const u = R[(j + n) % n], v = R[(j + 1 + n) % n], w = R[(m + 1 + n) % n]; return (v[0] - u[0]) * (w[1] - v[1]) - (v[1] - u[1]) * (w[0] - v[0]) > 1 ? 1 : 0; }; cornice(B, a, c, nx, ny, L, b, ck, F[(i - 1 + n) % n] ? turn(i - 1, i) : 0, F[(i + 1) % n] ? turn(i, i + 1) : 0); }
@@ -179,7 +188,17 @@ function wall(B, t, R, b, far, big) {
   }
 }
 
-function roof(B, rings, b, sloped) {
+// A stone band capping every setback of a landmark, so windows never run into the roof edge.
+function coping(B, R, b, lm) {
+  const c = lm.f[lm.f.length - 1], g = c.base > 4.5 && c.base < 6.5 && c.kind !== 6 ? .35 : 1.15, col = c.c, u = -(100 + (c.mat === 5 ? 11 : c.mat === 4 ? 5 : c.mat < 2 ? 6 : 0)), n = R.length, o = .16;
+  for (let i = 0; i < n; i++) {
+    const a = R[i], d = R[(i + 1) % n], dx = d[0] - a[0], dy = d[1] - a[1], L = Math.hypot(dx, dy); if (a[3] < 0 || L < .5 || a[3] && a[2] - a[3] / 10 < 2.5) continue;
+    const nx = dy / L, ny = -dx / L, z = a[2], P = [[0, -g], [o, -g], [o, .12], [-.35, .12]];
+    for (let j = 0; j < 3; j++) { const p = P[j], q = P[j + 1], w = q[0] - p[0], h = q[1] - p[1], l = Math.hypot(w, h), ux = nx * h / l, uy = ny * h / l, uz = -w / l, k = B.v(a[0] + nx * p[0], a[1] + ny * p[0], z + p[1], ux, uy, uz, u, col, b); B.v(d[0] + nx * p[0], d[1] + ny * p[0], z + p[1], ux, uy, uz, u, col, b); B.v(d[0] + nx * q[0], d[1] + ny * q[0], z + q[1], ux, uy, uz, u, col, b); B.v(a[0] + nx * q[0], a[1] + ny * q[0], z + q[1], ux, uy, uz, u, col, b); B.i.push(k, k + 1, k + 2, k, k + 2, k + 3); }
+  }
+}
+
+function roof(B, rings, b, sloped, lm, style) {
   const f = [], ho = []; let nx = 0, ny = 0, nz = 0;
   rings.forEach((r, i) => { if (i) ho.push(f.length / 2); for (const v of r) f.push(v[0], v[1]); });
   if (sloped) {
@@ -187,8 +206,11 @@ function roof(B, rings, b, sloped) {
     for (let i = 0; i < r.length; i++) { const a = r[i], c = r[(i + 1) % r.length]; nx += (a[1] - c[1]) * (a[2] + c[2]); ny += (a[2] - c[2]) * (a[0] + c[0]); nz += (a[0] - c[0]) * (a[1] + c[1]); }
     const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l; if (nz < 0) { nx = -nx; ny = -ny; nz = -nz; }
   } else nz = 1;
+  // steep glass goes on as facade; sloping landmark roofs get their own material
+  const sl = sloped && lm && (nz < .62 ? lm.steep : lm.slope), gl = sloped && nz < .8 && !sl && (lm ? lm.f[0].base === 5 : style === 5 || style === 6), hl = Math.hypot(nx, ny) || 1, tx = -ny / hl, ty = nx / hl; let u0 = 1e9, u1 = -1e9;
+  if (gl) for (const v of rings[0]) { const u = v[0] * tx + v[1] * ty; u0 = Math.min(u0, u); u1 = Math.max(u1, u); }
   let k0 = B.c;
-  for (const r of rings) for (const v of r) B.v(v[0], v[1], v[2], nx, ny, nz, -1, 0, b);
+  for (const r of rings) for (const v of r) gl ? B.v(v[0], v[1], v[2], nx, ny, nz, v[0] * tx + v[1] * ty - u0, u1 - u0, b) : sl ? B.v(v[0], v[1], v[2], nx, ny, nz, -(100 + sl[0]), sl[1], b) : B.v(v[0], v[1], v[2], nx, ny, nz, -1, 0, b);
   let tri = earcut(f, ho);
   if (!tri.length && f.length === 6) tri = [0, 1, 2];
   for (let i = 0; i < tri.length; i += 3) {
@@ -269,6 +291,9 @@ function solid(t) {
   const c = new OffscreenCanvas(TS, TS), x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#000';
   const g = t.g;
   for (let b = 0; b < t.b.length; b++) {
+    const lm = lmOf(t.b[b]), mon = lm && MON[t.b[b][0] || -1];
+    if (mon && mon.solid) { const a = mon.at[2] * Math.PI / 180, C = Math.cos(a), S = Math.sin(a), ox = mon.at[0] - t.i * TS, oy = mon.at[1] - t.j * TS; for (const [x0, x1, y0, y1] of mon.solid) { x.beginPath(); for (const [u, v] of [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]) x.lineTo(ox + u * C - v * S, oy + u * S + v * C); x.fill(); } }
+    if (lm && lm.open) continue; // you can walk through the Washington Square Arch
     let p = t.off[b], np = g[p++], px = 0, py = 0; const e = t.b[b][8] / 10;
     while (np--) {
       const s = g[p++]; let nr = g[p++]; if (!s) p++;

@@ -30,7 +30,7 @@ float seg(vec2 p,vec2 q,vec2 a,vec2 b,vec2 w,out vec2 nn){
   return max(bx(p,a,b,w),clamp((t1-t0)*max(abs(d.x)/w.x,abs(d.y)/w.y)*.6,0.,1.));
 }
 float opn(vec2 p,vec2 lo,vec2 hi,float rise,float rnd,vec2 w){
-  float t=clamp((p.x-(lo.x+hi.x)*.5)/((hi.x-lo.x)*.5),-1.,1.),top=hi.y-rise*(rnd>.5?1.-sqrt(1.-t*t):t*t);
+  float t=clamp((p.x-(lo.x+hi.x)*.5)/((hi.x-lo.x)*.5),-1.,1.),top=hi.y-rise*(rnd>1.5?pow(abs(t),1.35):rnd>.5?1.-sqrt(1.-t*t):t*t);
   return bar(p.x,lo.x,hi.x,w.x)*smoothstep(lo.y-w.y,lo.y+w.y,p.y)*(1.-smoothstep(top-w.y,top+w.y,p.y));
 }
 vec3 wtex(vec2 m,float layer,float k,vec2 gx,vec2 gy,out vec3 nr){
@@ -52,19 +52,26 @@ vec3 room(vec2 a,vec2 sl,vec2 size,float dep,vec4 r,float office,out float lampy
 }
 void facade(inout vec3 col,inout float rough,inout float metal,inout vec3 emi){
   float st=vD0.w,e=vD1.x,H=vD1.y,fh=vD1.z,seed=vD1.w,mainH=vD2.w,L=abs(vFuv.y);
-  bool front=vFuv.y<0.,party=L>5e3;if(party)L-=1e4;
+  float vr=floor(L/2e4);L-=vr*2e4;bool front=vFuv.y<0.,party=L>5e3;if(party)L-=1e4;
+  // landmarks carry their own measurements: 12 texels per facade type, see landmarks.js
+  bool lm=vLm>.5;vec4 q0=vec4(0.),q1=q0,q2=q0,q3=q0,q4=q0,q5=q0,q6=q0,q7=q0,q8=q0,q9=q0,qa=q0,qb=q0;
+  if(lm){int lr=int(vLm+.5)+3*int(vr);for(int i=0;i<4;i++){qb=texelFetch(tData,ivec2(3,lr+2),0);if(qb.x>0.&&vWp.y-e>qb.x)lr+=3;else break;}
+    #define Q(a,b) texelFetch(tData,ivec2(a,lr+b),0)
+    q0=Q(0,0);q1=Q(1,0);q2=Q(2,0);q3=Q(3,0);q4=Q(0,1);q5=Q(1,1);q6=Q(2,1);q7=Q(3,1);q8=Q(0,2);q9=Q(1,2);qa=Q(2,2);
+    st=q7.w;col=q2.rgb;if(q0.z>0.)fh=q0.z;party=false;}
+  float kind=q0.w;vec3 gc=lm?q4.rgb:vD0.rgb;
   vec4 hs=fract(seed*vec4(17.31,41.73,73.17,97.91)+.137);
   vec2 m=vec2(vFuv.x,vWp.y-e),gx=dFdx(m),gy=dFdy(m);
   vec3 N=normalize(vec3(vWn.x,0.,vWn.z)),T=vec3(N.z,0.,-N.x),V=vWp-cameraPosition;
   float dist=length(V);V/=dist;
   float vz=max(-dot(V,N),.02);vec3 v=vec3(dot(V,T),V.y,max(vz,.1));vec2 sl=clamp(v.xy/v.z,-7.,7.);
   vec3 S=vec3(dot(sunDir,T),sunDir.y,dot(sunDir,N));vec2 ss=S.z>.03?clamp(S.xy/S.z,-9.,9.):vec2(0.);
-  bool old=st<4.5||st>7.5&&st<10.5;
+  bool old=st<4.5||st>7.5&&st<10.5;float fin=q6.w;bool sills=lm?mod(q7.z,2.)>.5:old,shiny=lm&&q2.w>4.5;
 
   // bays and floors
   float bay=st<.5?2.5:st<1.5?1.9:st<2.5?2.7:st<3.5?1.9:st<4.5?3.5:st<5.5?1.55:st<6.5?3.3:st<7.5?1.7:st<8.5?4.4:st<9.5?4.2:3.;
-  if(st<3.5&&(st<.5||st>1.5)||st>3.5&&st<4.5)bay*=.92+.26*hs.x;
-  float nb=max(1.,floor(L/bay+.35)),bw=L/nb,gf=max(fh,3.7),h=old?.15:0.;
+  if(lm)bay=q0.x;else if(st<3.5&&(st<.5||st>1.5)||st>3.5&&st<4.5)bay*=.92+.26*hs.x;
+  float nb=max(1.,floor(L/bay+.35)),bw=L/nb,gf=lm&&q0.y>0.?q0.y:max(fh,3.7),h=lm?(sills||fin>0.?.15:0.):old?.15:0.;
   vec2 mW=m+sl*h;mW.x=clamp(mW.x,.001,L-.001);
   bool ground=mW.y<gf;float ch=ground?gf:fh;
   vec2 c=vec2(mW.x/bw,ground?mW.y/gf:1.+(mW.y-gf)/fh),id=floor(c),p=c-id,sc=vec2(1./bw,1./ch);
@@ -74,16 +81,17 @@ void facade(inout vec3 col,inout float rough,inout float metal,inout vec3 emi){
   // wall surface
   float brst=st>.5&&st<1.5&&col.r<.31&&col.g>col.r*.39?1.:0.;
   float brick=(st<.5||st>.5&&st<1.5&&brst<.5||st>3.5&&st<4.5||st>7.5&&st<8.5)?1.:0.;
-  bool rear=!front&&(st<2.5||st>7.5&&st<9.5);
+  if(lm){brick=q2.w<1.5?1.:0.;brst=0.;}
+  bool rear=!lm&&!front&&(st<2.5||st>7.5&&st<9.5);
   if(rear&&(party||hs.z<.7)){brick=1.;brst=0.;col=mix(col*vec3(.92,.86,.82),vec3(.33,.19,.14)*(.75+.5*hs.x),st>1.5&&st<2.5?.55:.4);}
-  float lay=brick>.5?(rear||hs.x>.66?1.:0.):st>6.5&&st<7.5||st>5.5&&st<6.5?4.:st>8.5&&st<9.5&&hs.y<.45?2.:3.,sz=lay<.5?2.:lay<1.5?2.7:lay<2.5?4.8:3.;
+  float lay=brick>.5?(rear||hs.x>.66?1.:0.):st>6.5&&st<7.5||st>5.5&&st<6.5?4.:st>8.5&&st<9.5&&hs.y<.45?2.:3.; if(lm)lay=min(q2.w,4.);float sz=lay<.5?2.:lay<1.5?2.7:lay<2.5?4.8:3.;
   vec3 nr,tx=wtex(mW+vec2(hs.x,hs.y)*7.,lay,sz,gx,gy,nr);
-  vec3 base=col*mix(vec3(1.),tx,st>2.5&&st<3.5?.35:st>4.5&&st<5.5?0.:brick>.5?.95:1.);
+  vec3 base=col*mix(vec3(1.),tx,shiny?0.:lm?(brick>.5?.9:.75):st>2.5&&st<3.5?.35:st>4.5&&st<5.5?0.:brick>.5?.95:1.);
   vec3 nl=vec3(nr.xy*(lay<.5?1.1:lay<1.5?.8:lay<2.5?.7:.9)*(1.-smoothstep(30.,80.,dist)),1.);
-  float wr=clamp(nr.z*1.05,.5,1.);
+  float wr=clamp(nr.z*1.05,.5,1.),wm=0.;if(shiny){nl=vec3(0.,0.,1.);wr=.34;wm=.72;}
   float big=vn(vec2(mW.x*.35+seed*9.,mW.y*.22)),fine=vn(vec2(mW.x*2.3+seed*31.,mW.y*.55));
-  base*=.86+.18*big+.10*fine;
-  bool ashlar=brick<.5&&lay>2.5&&lay<3.5&&(st<2.5||st>8.5&&st<9.5);
+  base*=lm?.93+.09*big+.05*fine:.86+.18*big+.10*fine;
+  bool ashlar=lm?mod(floor(q7.z*.5),2.)>.5:brick<.5&&lay>2.5&&lay<3.5&&(st<2.5||st>8.5&&st<9.5);
   if(ashlar){ // stone courses, deeper at street level
     float cy=ground&&st>1.5?.46:.62;vec2 b=vec2(mW.x/(cy*2.1),mW.y/cy);b.x+=.5*mod(floor(b.y),2.);vec2 bf=fract(b),bw2=(abs(gx)+abs(gy))/vec2(cy*2.1,cy)*.7+vec2(.004,.010);
     float gr=(ground&&st>1.5?.028:.009)/cy,k=clamp(1.3-max(bw2.x,bw2.y)*3.,0.,1.),jx=1.-bar(bf.x,gr*.5,1.-gr*.5,bw2.x),jy=1.-bar(bf.y,gr,1.-gr,bw2.y),j=max(jx,jy);
@@ -105,31 +113,35 @@ void facade(inout vec3 col,inout float rough,inout float metal,inout vec3 emi){
   else if(st<8.5){lo=vec2(.14,.30);hi=vec2(.86,.82);dep=.24;nv=5.;nh=4.;rail=0.;}
   else if(st<9.5){lo=vec2(.27,.16);hi=vec2(.73,.86);dep=.42;rise=.22;rnd=1.;nv=2.;nh=4.;rail=0.;}
   else{lo=vec2(.28,.28);hi=vec2(.72,.78);dep=.12;}
+  if(lm){lo=vec2(q1.x,q1.z);hi=vec2(q1.y,q1.w);nu=q5.x;nv=q5.y;nh=q5.z;dep=q5.w;rise=q7.x;rnd=q7.y;rail=q7.z>3.5?1.:0.;}
   if(rear){rise=min(rise,.03);dep=min(dep,.2);if(nu>1.&&st<2.5){lo.x=.31;hi.x=.69;nu=1.;}}
-  if(ground){if(st<1.5||st>9.5)lo.y=.30;else if(st>8.5){lo=vec2(.24,.10);hi=vec2(.76,.82);}else if(st<4.5||st>7.5&&st<8.5){lo=vec2(.11,.17);hi=vec2(.89,.80);rise=0.;nu=2.;nv=1.;nh=1.;rail=0.;}else{lo=vec2(.04,.05);hi=vec2(.96,.86);nu=1.;}}
-  if(st<1.5&&!ground&&st>-.5){if(hs.y<.18){nv=3.;nh=3.;}else if(hs.y<.42)nv=2.;}
-  if(st>2.5&&st<3.5)nv=2.;
+  if(ground&&lm){lo=vec2(q9.x,q9.z);hi=vec2(q9.y,q9.w);rail=0.;}
+  else if(ground){if(st<1.5||st>9.5)lo.y=.30;else if(st>8.5){lo=vec2(.24,.10);hi=vec2(.76,.82);}else if(st<4.5||st>7.5&&st<8.5){lo=vec2(.11,.17);hi=vec2(.89,.80);rise=0.;nu=2.;nv=1.;nh=1.;rail=0.;}else{lo=vec2(.04,.05);hi=vec2(.96,.86);nu=1.;}}
+  if(!lm&&st<1.5&&!ground&&st>-.5){if(hs.y<.18){nv=3.;nh=3.;}else if(hs.y<.42)nv=2.;}
+  if(!lm&&st>2.5&&st<3.5)nv=2.;
   float roofl=mW.y<mainH+.4?mainH:H,cellTop=ground?0.:gf+(id.y-1.)*fh;
   bool blank=mW.y>mainH+.4&&st<4.5&&H-mainH<14.||st>.5&&st<1.5&&!front&&L>10.5||L<1.3||st<.5&&L<1.9||m.y<-.05||st>10.5||old&&!ground&&cellTop+hi.y*fh>roofl-.3||party&&h21(vec2(id.x,seed*29.))>.22;
+  if(lm)blank=L<bay*.55||m.y<-.05||kind>8.5||hi.x-lo.x<.01||!ground&&st<4.5&&cellTop+hi.y*fh>roofl-.2&&mW.y<roofl+.1;
+  bool strip=lm&&kind>.5&&kind<1.5&&!ground;vec2 lp=strip?vec2(lo.x,-9.):lo,hp=strip?vec2(hi.x,9.):hi;
 
   float area=blank?0.:(hi.x-lo.x)*(hi.y-lo.y-rise*.4);
   vec2 pG=p+sl*dep*sc,pF=p-sl*h*sc;
   float op=0.,gm=0.,sun=1.,ao=1.,glassy=0.;vec3 gl=vec3(.05),lamp=vec3(0.);
   vec2 cid=id+vec2(floor(L*7.),seed*91.);vec4 r=vec4(h21(cid),h21(cid+7.7),h21(cid+13.1),h21(cid+29.3));
-  bool office=st>4.5&&st<5.5||st>6.5&&st<8.5||st>1.5&&st<2.5&&H>45.;
+  bool office=lm?H>45.&&qa.w<.5:st>4.5&&st<5.5||st>6.5&&st<8.5||st>1.5&&st<2.5&&H>45.;
   float occ=office?.36:.27,on=step(1.-occ,h21(cid+vec2(3.1,floor(seed*50.))));
   if(st>4.5&&st<8.)on=max(on*.8,step(.88,h21(vec2(id.y,seed*77.))));
   if(ground)on=max(on,.6*step(.4,r.x));
   vec3 warm=mix(vec3(1.,.66,.34),vec3(.92,.94,1.),step(.68,r.y)*(office?1.:.35));
   vec3 fc=st>4.5&&st<8.5?mix(vec3(.09,.09,.10),vec3(.42,.43,.44),step(.45,hs.w)):hs.z<.46?vec3(.70,.69,.65):hs.z<.68?vec3(.030,.031,.034):hs.z<.80?vec3(.030,.065,.048):hs.z<.92?vec3(.105,.068,.042):vec3(.44,.40,.32);
-  if(st>3.5&&st<4.5)fc=hs.z<.5?vec3(.50,.51,.51):hs.z<.8?vec3(.16,.12,.09):vec3(.68);
-  vec3 tint=st>4.5&&st<6.5?mix(vec3(1.),col*1.5,.75):vec3(.94,.98,.96);
+  if(lm)fc=q6.rgb;else if(st>3.5&&st<4.5)fc=hs.z<.5?vec3(.50,.51,.51):hs.z<.8?vec3(.16,.12,.09):vec3(.68);
+  vec3 tint=lm?q4.rgb*1.6:st>4.5&&st<6.5?mix(vec3(1.),col*1.5,.75):vec3(.94,.98,.96);float refl=lm?q4.a:1.,spv=0.;vec3 spc=q3.rgb;
   if(!blank){
-    op=opn(p,lo,hi,rise,rnd,w);gm=op*opn(pG,lo,hi,rise,rnd,w);
+    op=opn(p,lp,hp,strip?0.:rise,rnd,w);gm=op*opn(pG,lo,hi,rise,rnd,w);
     vec2 span=hi-lo,g=(pG-lo)/span,gs=span*vec2(bw,ch),gw=w/span;
     float un=clamp(floor(g.x*nu),0.,nu-1.);vec2 gu=vec2(g.x*nu-un,g.y),us=vec2(gs.x/nu,gs.y),uw=vec2(gw.x*nu,gw.y);
     // frame, sashes and glazing bars
-    vec2 ft=vec2(st>4.5&&st<7.5?.035:.062)/us;float bars=1.-bx(gu,ft,1.-ft,uw);
+    vec2 ft=vec2(lm&&qa.z>0.?qa.z:st>4.5&&st<7.5?.035:.062)/us;float bars=1.-bx(gu,ft,1.-ft,uw);
     if(rail>.5)bars=max(bars,bar(gu.y,.5-.028/us.y,.5+.028/us.y,uw.y));
     if(nv>1.){float q=abs(fract(gu.x*nv+.5)-.5)/nv;bars=max(bars,(1.-smoothstep(.014/us.x-uw.x*.6,.014/us.x+uw.x,q))*step(.5/nv,gu.x)*step(gu.x,1.-.5/nv)*clamp(1.4-uw.x*nv*2.,0.,1.));}
     if(nh>1.){float k=nh*(rail>.5?2.:1.),q=abs(fract(gu.y*k+.5)-.5)/k;bars=max(bars,(1.-smoothstep(.014/us.y-uw.y*.6,.014/us.y+uw.y,q))*clamp(1.4-uw.y*k*2.,0.,1.));}
@@ -140,6 +152,7 @@ void facade(inout vec3 col,inout float rough,inout float metal,inout vec3 emi){
     if(seenRoom>0.){vec2 a=vec2(pG.x*bw,pG.y*ch),size=vec2(bw,ch);float d=st>4.5&&st<8.5?8.:3.6+2.*r.z;vec4 rr=r;if(office){float k=3.;a.x+=mod(id.x,k)*bw;size.x*=k;rr=vec4(h21(vec2(floor(id.x/k),id.y)+cid.y),r.yzw);d=9.;}
       rm=mix(rm,room(a,sl,size,d,rr,office?1.:0.,lampy)*.24,seenRoom);}
     float ub=h21(cid+un*5.3+1.7),drop=office?step(.80,ub)*(.15+.6*r.z):step(.34,ub)*(.12+.75*r.x);vec3 bc=mix(vec3(.60,.57,.50),vec3(.70,.70,.67),step(.5,r.w));
+    if(kind>5.5&&kind<6.5&&mod(id.y,14.)>11.5){rm=vec3(.012);drop=0.;on=0.;}
     float bl=smoothstep(1.-drop-uw.y,1.-drop+uw.y,gu.y)*(ground&&st>1.5?0.:1.);
     float slat=.84+.16*sin(gu.y*us.y*125.)*clamp(1.4-uw.y*us.y*40.,0.,1.);
     float cu=(!office&&ub<.34&&r.z<.72)?smoothstep(.20+.13*r.x,.23+.13*r.x,abs(gu.x-.5)):0.;
@@ -147,54 +160,67 @@ void facade(inout vec3 col,inout float rough,inout float metal,inout vec3 emi){
     vec3 behind=mix(rm,bc*slat*.62,bl);behind=mix(behind,cc*.6,cu*(1.-bl));
     float inl=max(bl*.42,cu*.5);
     gl=behind*tint*(st>4.5&&st<6.5?.42:1.);
-    if(st>4.5&&st<5.5){float sp=1.-smoothstep(.215-w.y,.215+w.y,p.y);gl=mix(gl,col*.20+.012,sp*fade);inl*=1.-sp;lampy*=1.-sp;lamp=vec3(1.-sp);}else lamp=vec3(1.);
+    if(st>4.5&&st<5.5){float sf=lm?qa.x:.215,sp=sf>.001?1.-smoothstep(sf-w.y,sf+w.y,p.y):0.;gl=mix(gl,lm?spc:col*.20+.012,sp*fade);spv=lm?sp:0.;inl*=1.-sp;lampy*=1.-sp;lamp=vec3(1.-sp);}else lamp=vec3(1.);
     lamp*=warm*on*(mix(behind*(office?3.4:4.2),bc*.55+.05,clamp(inl*2.,0.,1.))+vec3(1.4)*lampy*(1.-clamp(inl*2.4,0.,1.)))*(.35+.75*r.x);
     float shade=1.-.38*smoothstep(.72,1.,g.y);
     gl=mix(gl,fc*shade,bars);lamp*=1.-bars;glassy=1.-bars;
     // the opening's own shadow, cast by the sun onto the glass and frame
-    float lit=S.z>.03?opn(pG+ss*dep*sc,lo,hi,rise,rnd,w+vec2(.012)):0.;
-    float litR=S.z>.03?opn(p+(sl+ss)*dep*.5*sc,lo-.01,hi+.01,rise,rnd,w+vec2(.03)):0.;
+    float lit=S.z>.03?opn(pG+ss*dep*sc,lp,hp,strip?0.:rise,rnd,w+vec2(.012)):0.;
+    float litR=S.z>.03?opn(p+(sl+ss)*dep*.5*sc,lp-.01,hp+.01,strip?0.:rise,rnd,w+vec2(.03)):0.;
     vec3 rv=base*.92;if(st>4.5&&st<8.5)rv=mix(base,fc,.6);
     vec3 nR=pG.x<lo.x?vec3(1.,0.,.15):pG.x>hi.x?vec3(-1.,0.,.15):pG.y<lo.y?vec3(0.,1.,.15):vec3(0.,-1.,.15);
+    float spk=strip?op*bar(pG.x,lo.x,hi.x,w.x)*(1.-gm):0.;if(strip){rv=mix(rv,spc*(.9+.2*fine)*(1.-.35*bar(p.y,hi.y,hi.y+.04,w.y)),spk);nR=mix(vec3(pG.x<.5*(lo.x+hi.x)?1.:-1.,0.,.15),vec3(0.,0.,1.),spk);wr=mix(wr,.45,spk*q3.w);wm=mix(wm,.7,spk*q3.w);}
     base=mix(base,rv,op);nl=mix(nl,nR,op);nl=mix(nl,vec3(0.,0.,1.),gm);
-    sun=mix(mix(1.,litR,op),lit,gm);ao=mix(mix(1.,.66,op),.80-.25*smoothstep(.75,1.,g.y),gm);
+    sun=mix(mix(1.,litR,op),lit,max(gm,spk));ao=mix(mix(1.,mix(.66,.9,spk),op),.80-.25*smoothstep(.75,1.,g.y),gm);
     // dirt washing down from the sill
     float wx=bar(p.x,lo.x-.05,hi.x+.05,.03),run=wx*smoothstep(lo.y,lo.y-.03,p.y)*smoothstep(lo.y-.32,lo.y-.05,p.y);
-    if(old)base*=1.-.20*run*vn(vec2(mW.x*8.,mW.y*.6+seed*70.))*(1.-op);
+    if(old&&!lm)base*=1.-.20*run*vn(vec2(mW.x*8.,mW.y*.6+seed*70.))*(1.-op);
   }
   vec3 wallc=mix(base,gl,gm);float covP=0.;
   // things standing proud of the wall: sills, lintels, bands, air conditioners
   if(h>0.&&fade>0.){
-    vec3 tr=st<.5||st>3.5&&st<4.5||brick>.5&&st>.5?(rear?col*.95:hs.w<.72?vec3(.56,.52,.44)*(.85+.3*hs.x):col*.8):col*1.04;tr*=.90+.16*fine;
+    vec3 tr=lm?col*1.06:st<.5||st>3.5&&st<4.5||brick>.5&&st>.5?(rear?col*.95:hs.w<.72?vec3(.56,.52,.44)*(.85+.3*hs.x):col*.8):col*1.04;tr*=.90+.16*fine;
     vec2 q=pF,qs=p+ss*h*sc,nn,n2;
-    if(!blank){
+    if(lm&&fin>0.&&!blank&&!ground&&!(strip&&cellTop+fh>roofl)){ // steel or bronze fins standing off the glass
+      float x0=(q.x-lo.x)/(hi.x-lo.x)*nu,k=0.,s=0.;vec2 fc2=vec2(fin/bw,0.);for(int j=0;j<2;j++){float fx=lo.x+(hi.x-lo.x)*clamp(floor(x0)+float(j),0.,nu)/nu;vec2 a=vec2(fx-fin/bw,-9.),b=vec2(fx+fin/bw,9.),n3;float z=seg(q,p,a,b,w,n3);if(z>k){k=z;nn=n3;}if(S.z>.03)s=max(s,seg(qs,p,a,b,w+.004,n2));}
+      sun*=1.-s*(1.-k);wallc=mix(wallc,fc,k);nl=mix(nl,vec3(nn,nn.x==0.&&nn.y==0.?1.:.1),k);covP=max(covP,k);}
+    if(!blank&&(!lm||sills&&!strip)){
       vec2 a=vec2(lo.x-.07/bw,lo.y-.12/ch),b=vec2(hi.x+.07/bw,lo.y);float k=seg(q,p,a,b,w,nn),s=S.z>.03?seg(qs,p,a,b,w+.004,n2):0.;
       sun*=1.-s*(1.-op);covP=k;wallc=mix(wallc,tr,k);nl=mix(nl,vec3(nn,nn.x==0.&&nn.y==0.?1.:.1),k);ao=mix(ao,nn.y<0.?.6:1.,k);
-      if(st<2.5&&!rear){ // lintel, a projecting hood on row houses and stone fronts
+      if(st<2.5&&!rear&&!lm){ // lintel, a projecting hood on row houses and stone fronts
         float hood=st>.5&&(hs.z<.6)&&rise<.01?1.:0.;a=vec2(lo.x-(.09+.06*hood)/bw,hi.y+.02);b=vec2(hi.x+(.09+.06*hood)/bw,hi.y+(.20+.06*hood)/ch);
         if(hood>.5){k=seg(q,p,a,b,w,nn);s=S.z>.03?seg(qs,p,a,b,w+.004,n2):0.;sun*=1.-s*(1.-k)*(1.-gm*.0);covP=max(covP,k);wallc=mix(wallc,tr,k);nl=mix(nl,vec3(nn,nn.x==0.&&nn.y==0.?1.:.1),k);ao=mix(ao,nn.y<0.?.55:1.,k);}
         else{float t=(p.x-(lo.x+hi.x)*.5)/((hi.x-lo.x)*.5),up=rise*min(t*t,1.);k=bar(p.x,a.x,b.x,w.x)*bar(p.y,hi.y-up,b.y-up*.6,w.y)*(1.-op);wallc=mix(wallc,brick>.5&&hs.w>.5?col*.78:tr,k);}
       }
       // window air conditioners
-      if((st<1.5||st>3.5&&st<4.5)&&!ground&&r.w>(front?.80:.70)){
+      if(!lm&&(st<1.5||st>3.5&&st<4.5)&&!ground&&r.w>(front?.80:.70)){
         float cx=(lo.x+hi.x)*.5+(nu>1.5?(hi.x-lo.x)*.25:0.);a=vec2(cx-.29/bw,lo.y+.01);b=vec2(cx+.29/bw,lo.y+.40/ch);k=seg(q,p,a,b,w,nn);s=S.z>.03?seg(qs,p,a,b,w+.004,n2):0.;sun*=1.-s*(1.-k);
         vec3 ac=mix(vec3(.60,.59,.55),vec3(.42,.40,.36),r.x);if(nn.x==0.&&nn.y==0.){vec2 z=(q-a)/(b-a);ac*=1.-.55*bx(z,vec2(.07,.12),vec2(.93,.90),vec2(.03))*(.6+.4*sin(z.y*75.))*clamp(1.3-w.y*20.,0.,1.);}
         wallc=mix(wallc,ac,k);nl=mix(nl,vec3(nn,nn.x==0.&&nn.y==0.?1.:.1),k);ao=mix(ao,nn.y<0.?.5:1.,k);covP=max(covP,k);
       }
     }
-    if(front&&st<3.5&&st!=1.&&mainH>9.){ // string courses
+    if(!lm&&front&&st<3.5&&st!=1.&&mainH>9.){ // string courses
       float y2=gf+fh*max(floor((mainH-gf)/fh+.2)-1.,1.),yb=abs(m.y-gf)<abs(m.y-y2)?gf:y2;vec2 a=vec2(-1e3,yb-.02),b=vec2(1e3,yb+.26),ww=(abs(gx)+abs(gy))*.7+1e-4,pm=vec2(0.,m.y),pw=vec2(0.,mW.y);
       if(yb==gf||mainH>20.){float k=seg(pm,pw,a,b,ww,nn),s=S.z>.03?seg(pw+vec2(0.,ss.y*h),pw,a,b,ww+.01,n2):0.;sun*=1.-s*(1.-k)*(1.-gm);wallc=mix(wallc,tr,k);nl=mix(nl,vec3(nn,nn.y==0.?1.:.1),k);covP=max(covP,k);}
     }
+  }
+  if(lm&&kind>1.5&&!ground){
+    if(kind<2.5){ // Hearst Tower: triangles four floors tall in stainless steel
+      vec2 dg=vec2(m.x/12.2,(m.y-gf)/(fh*4.));float o=mod(floor(dg.y),2.)*.5,fx=fract(dg.x+o),fy=fract(dg.y),dl=min(abs(fx-fy*.5),abs(fx-1.+fy*.5)),wd=fwidth(m.x)/12.2+.0004;dl=min(dl,min(abs(fx+1.-fy*.5-0.)*9.,1.));
+      float k=1.-smoothstep(.042-wd,.042+wd,dl);k=max(k,1.-smoothstep(.06/fh,.06/fh+fwidth(dg.y)+.02,min(fy,1.-fy)));wallc=mix(wallc,vec3(.60,.61,.62),k);covP=max(covP,k);wr=mix(wr,.3,k);wm=mix(wm,.8,k);nl=mix(nl,vec3(0.,0.,1.),k);sun=mix(sun,1.,k);area*=.86;}
+    else if(kind<3.5){ // 8 Spruce Street: rippling steel
+      float a=m.x*.72+3.1*sin(m.y*.034+seed*9.)+2.1*sin(m.y*.081+m.x*.09),rw=sin(a)+.45*sin(a*2.3+m.y*.05);nl.x+=(cos(a)*.95+cos(a*2.3+m.y*.05)*.35)*(1.-gm);base*=.86+.26*rw;wallc=mix(base,gl,gm);}
+    else if(kind<4.5){float z=(abs(gy.y)+abs(gx.y))*3.,k=bar(fract(m.y/.30),.25,.62,max(z,.03))*clamp(1.5-z,0.,1.)+.37*(1.-clamp(1.5-z,0.,1.));k*=bar(p.x,.06,.94,w.x)*bar(p.y,.0,.72,w.y);wallc=mix(wallc,vec3(.62,.63,.62),k);covP=max(covP,k);nl=mix(nl,vec3(0.,0.,1.),k);} // Times Building: ceramic rods
+    else if(kind<5.5){float a=fract(m.x/1.55),k=bar(a,.12,.88,.05);wallc*=.72+.28*k;nl.x+=(smoothstep(.2,.0,a)-smoothstep(.8,1.,a))*.7;} // ribbed precast
   }
   // soot under the roofline and grime at the pavement
   float grime=(1.-.24*exp(-max(mW.y,0.)*.9))*(1.-(st<4.5?.16:.06)*exp(-max(roofl-mW.y,0.)*.8)*(.5+.5*fine));
   if(st<4.&&H>6.){float cn=smoothstep(1.15,1.05,abs(mainH-mW.y-.35)*1.6)*(front?1.:0.);wallc=mix(wallc,st<.5?wallc*.72+vec3(.09):wallc*1.08,cn*.6*(1.-fade));}
   // far away everything averages out
-  vec3 avg=mix(base,mix(vec3(.050,.054,.058),st>4.5&&st<6.5?col*.22:vec3(.10,.10,.095),st>4.5&&st<6.5?.8:.45),area);
+  vec3 avg=mix(base,mix(vec3(.050,.054,.058),st>4.5&&st<6.5?(lm?mix(spc,gc*.35,1.-qa.x*.8):col*.22):vec3(.10,.10,.095),st>4.5&&st<6.5?.8:.45),area);if(strip)avg=mix(avg,spc,(hi.x-lo.x)*(1.-hi.y+lo.y)*.85);if(kind>1.5&&kind<2.5)avg=mix(avg,vec3(.60,.61,.62),.2);if(kind>3.5&&kind<4.5)avg=mix(avg,vec3(.62,.63,.62),.42);
   col=mix(avg,wallc,fade)*mix(grime,1.,gm*.6);
   float pane=mix(area*.86,gm*glassy*(1.-covP),fade);bool coated=st>4.5&&st<6.5;
-  rough=mix(wr,coated?.07:.10,pane);metal=mix(metal,coated?.72:.06,pane);if(coated)col=mix(col,mix(col,vec3(.26)+vD0.rgb*.5,.62),pane);
+  pane*=1.-spv*.55*fade;rough=mix(wr,coated?.07:.10,pane);metal=mix(max(metal,wm*(lm&&!shiny?fade:1.)),coated?.72*mix(.35,1.,refl):.06,pane);if(coated)col=mix(col,mix(col,vec3(.26)*refl+gc*.5,.62),pane);
   fSun=mix(mix(1.,.62,area),sun,fade);fAO=mix(mix(1.,.85,area),ao,fade);
   // panes sit slightly out of true, so each one mirrors a different patch of street
   vec2 ps=vec2(nu>1.5?floor(clamp((pG.x-lo.x)/(hi.x-lo.x),0.,.999)*nu):0.,step(.5,pG.y)*rail),tilt=(vec2(h21(cid+ps*3.1+.5),h21(cid+ps*7.3+4.5))-.5)*(coated?.016:.05)+(vec2(vn(mW*1.7),vn(mW*1.7+9.))-.5)*(coated?.012:.035);
@@ -208,11 +234,37 @@ void facade(inout vec3 col,inout float rough,inout float metal,inout vec3 emi){
   vec3 city=mix(oc,vec3(.05,.06,.07),owin*.85)*(.20+1.05*olit)*(1.-night*.97)+vec3(1.,.66,.36)*owin*night*step(.62,h21(floor(vec2(q.x/2.4,q.y/3.3))))*.45;
   city=mix(vec3(.13,.13,.135)*(1.-night*.93),city,smoothstep(0.,.8,q.y));
   city=mix(city,(vec3(.42,.49,.58)+.20*olit)*(1.-night*.95),max(smoothstep(35.,260.,t),smoothstep(22.,90.,m.y))*(coated?.9:.6));
-  float F=(coated?.46:.085)+(1.-(coated?.46:.085))*pow(1.-clamp(vz,0.,1.),5.);
+  float f0=coated?mix(.10,.46,refl):.085,F=f0+(1.-f0)*pow(1.-clamp(vz,0.,1.),5.);
   under=max(under,smoothstep(.03,-.06,rl.y));
-  fCity=under*pane;fCityC=city*F*(coated?mix(vec3(1.),vD0.rgb*2.,.5):vec3(1.));
+  fCity=under*pane;fCityC=city*F*(coated?mix(vec3(1.),gc*2.,.5):vec3(1.));
   float lf=clamp(1.35-max(fw.x,fw.y)*1.5,0.,1.);emi+=mix(vec3(1.,.78,.52)*area*occ*(coated?.13:.26),lamp*gm*(1.-covP),lf)*night;
-  fN=normalize(T*nl.x+vec3(0.,nl.y,0.)+N*max(nl.z,.05));
+  if(lm&&q8.w>0.)emi+=q8.rgb*col*night*smoothstep(q8.w-4.,q8.w+18.,m.y)*(1.-.5*gm*fade)*(.75+.35*vn(vec2(m.x*.25,m.y*.05)));
+  vec3 Rn=normalize(vWn);fN=normalize(T*nl.x+cross(Rn,T)*nl.y+Rn*max(nl.z,.05));
+}
+// Hand-built landmark parts: the vertex data names a material and a colour instead of a window grid.
+void solid(inout vec3 col,inout float rough,inout float metal,inout vec3 emi){
+  float id=floor(-vPk.x-99.5),occl=clamp((-vFuv.x-100.-id)*2.5,0.,1.);int hx=int(vPk.y);col=pow(vec3(hx>>16,(hx>>8)&255,hx&255)/255.,vec3(2.2));
+  vec3 R=normalize(vWn),N=abs(R.y)>.92?vec3(0.,0.,1.):normalize(vec3(R.x,0.,R.z)),T=vec3(N.z,0.,-N.x);bool up=abs(R.y)>.75;fN=R;
+  vec2 m=up?vWp.xz:vec2(dot(vWp,T),vWp.y),gx=dFdx(m),gy=dFdy(m);float d=length(vWp-cameraPosition),big=vn(m*.33),fine=vn(m*vec2(2.1,.6)),nk=1.-smoothstep(40.,110.,d);
+  vec3 B=normalize(cross(R,T));rough=.86;
+  if(id<.5||id>4.5&&id<6.5||id>9.5&&id<10.5||id>13.5&&id<14.5){ // stone, concrete, brick, rock-faced block, coursed ashlar
+    float lay=id<.5||id>13.5?3.:id<5.5?4.:id<6.5?0.:2.,sz=lay<.5?2.:lay>1.5&&lay<2.5?4.8:3.;vec3 nr,tx=wtex(m,lay,sz,gx,gy,nr);col*=mix(vec3(1.),tx,lay<.5?.9:.7)*(.90+.12*big+.06*fine);fN=normalize(R+(T*nr.x+B*nr.y)*nk*.8);
+    if(id>13.5&&!up){vec2 b=vec2(m.x/1.25,m.y/.62);b.x+=.5*mod(floor(b.y),2.);vec2 bf=fract(b),bw=(abs(gx)+abs(gy))/vec2(1.25,.62)*.7+vec2(.006,.012);float j=max(1.-bar(bf.x,.008,.992,bw.x),1.-bar(bf.y,.02,.98,bw.y))*clamp(1.3-max(bw.x,bw.y)*3.,0.,1.);col*=1.+(h21(floor(b))-.5)*.10-.34*j;}
+    col*=1.-.16*exp(-max(vWp.y-vD1.x,0.)*.7);}
+  else if(id<1.5){rough=.24+.10*fine;metal=.92;float s=abs(fract(m.x*1.6)-.5);col*=.92+.08*smoothstep(.02,.06,s);} // polished steel
+  else if(id<2.5){float s=vn(vec2(m.x*1.1,m.y*.12)),t=vn(m*.35);col=mix(col,col*vec3(.62,.68,.64),smoothstep(.5,.95,s)*.6);col=mix(col,col*1.14,smoothstep(.4,.9,t)*.5);rough=.72;} // green copper
+  else if(id<3.5){rough=.27;metal=1.;} // gold leaf
+  else if(id<4.5){rough=.09;metal=.15;vec2 c=floor(m/vec2(1.7,2.6));emi+=vec3(1.,.70,.38)*night*(.55+.45*h21(c))*.6;} // window
+  else if(id<7.5){rough=.42;metal=.75;col*=.85+.3*big;} // bronze
+  else if(id<8.5){float s=abs(fract(m.x/.62)-.5),w=fwidth(m.x/.62);col*=(.88+.2*big)*(1.-.25*(1.-smoothstep(.02,.06+w,s))*clamp(1.4-w*2.,0.,1.));rough=.7;} // slate or metal roofing
+  else if(id<9.5){emi+=col*(.10+night*2.6);rough=.4;} // lamps and neon
+  else if(id<11.5){rough=.42;} // white painted steel
+  else if(id<12.5){col*=.35;emi+=vec3(1.,.72,.42)*night*.28;} // deep interior
+  else if(id<13.5){rough=.07;metal=.75;} // mirrored glass
+  else if(id>15.5){col*=.2;rough=.2;emi+=vec3(1.,.97,.90)*night*2.4;} // crown lights: dark by day
+  else if(id<15.5){vec2 g=vec2(m.x/3.1,dot(vWp,B)/3.4),f=fract(g),w=fwidth(g)*.7+.001;float k=bar(f.x,.1,.9,w.x)*bar(f.y,.34,.86,w.y),v=clamp(1.3-max(w.x,w.y)*2.,0.,1.);col=mix(mix(col,vec3(.12,.13,.14),.42),mix(col,vec3(.07,.08,.09),k),v);rough=mix(.45,.15,k*v);emi+=vec3(1.,.70,.38)*night*k*step(.6,h21(floor(g)))*.5*v;} // sloping wall of apartments
+  if(vLm>.5&&(id<8.5&&(id<3.5||id>4.5)||id>9.5&&id<11.5||id>13.5&&id<14.5)){vec4 q8=texelFetch(tData,ivec2(0,int(vLm+.5)+2),0);if(q8.w>0.)emi+=q8.rgb*(id>.5&&id<3.5?col*1.4:col)*night*smoothstep(q8.w-4.,q8.w+18.,vWp.y-vD1.x)*(.38+.86*abs(dot(normalize(fN.xz+vec2(1e-4,0.)),vec2(.961,-.276)))*(1.-abs(fN.y)*.6))*(1.-.6*occl);} // floodlighting, raked so columns keep their shape
+  fAO=1.-.75*occl;
 }
 // Cornices are real geometry; this only colours them.
 void trim(inout vec3 col,inout float rough){

@@ -1,6 +1,7 @@
 import * as THREE from './lib/three.module.js';
 import { U, buildingMaterial, groundMaterial, waterMaterial, skyMaterial, treeMaterial, storeMaterial, propMaterial, marqueeMaterial } from './materials.js';
 import { timesSquare } from './times.js';
+import { dataRows, lmOf } from './landmarks.js';
 import { makeCrowd } from './people.js';
 import { loadWalls } from './facade.js';
 import { makeDetails } from './details.js';
@@ -90,15 +91,7 @@ function groundGeo(h, step) {
   for (let r = 0; r < m - 1; r++) for (let c = 0; c < m - 1; c++) { const k = r * m + c; I.push(k, k + 1, k + m + 1, k, k + m + 1, k + m); }
   const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); o.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2)); o.setIndex(I); o.computeVertexNormals(); return o;
 }
-function dataTex(b, id) {
-  const w = 3, a = new Float32Array(w * b.length * 4), c = new THREE.Color();
-  b.forEach((r, i) => {
-    const k = i * 12; c.setHex(r[10]); a[k] = c.r; a[k + 1] = c.g; a[k + 2] = c.b; a[k + 3] = r[9];
-    a[k + 4] = r[8] / 10; a[k + 5] = Math.max(r[19], r[7]) / 10; a[k + 6] = r[12] / 100; a[k + 7] = ((r[0] || i * 7919) * .61803) % 1;
-    c.setHex(r[11]); a[k + 8] = c.r; a[k + 9] = c.g; a[k + 10] = c.b; a[k + 11] = r[7] / 10;
-  });
-  const t = new THREE.DataTexture(a, w, b.length, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t;
-}
+function dataTex(b) { const r = dataRows(b), t = new THREE.DataTexture(r.data, r.w, r.h, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t; }
 let tileId = 0;
 function onWorker(e) {
   const m = e.data;
@@ -482,7 +475,7 @@ function show(t, b, store) {
   const F = [['Roof height', ft + ' ft'], ['Floors', r[5]]]; if (r[4]) F.push(['Built', r[4]]); if (r[3]) F.push(['Use', index.cls[r[3][0]] || r[3]]); if (r[6] > 1) F.push(['Homes', r[6].toLocaleString()]); if (r[13]) F.push(['Architect', r[13]]); if (r[14]) F.push(['Style', r[14]]); if (r[15]) F.push(['Historic district', cap(r[15]).replace(/ Historic District/i, '')]);
   $('ct').textContent = title; $('cs').textContent = sub; $('cf').innerHTML = F.map(([a, v]) => `<div><dt>${a}</dt><dd>${esc(v)}</dd></div>`).join('');
   $('cl').innerHTML = S.length ? `<h3>${S.length === 1 ? 'One business here' : S.length + ' businesses here'}</h3><ul>` + S.map(s => `<li${s[0] === store ? ' class="on"' : ''}><span>${esc(s[0])}</span><small>${CATN[index.cats[s[1]]]}</small></li>`).join('') + '</ul>' : '';
-  $('cn').textContent = SRC[r[18]] + (r[0] ? '. City building no. ' + r[0] + '.' : '.'); $('card').hidden = false; frameView(); $('card').scrollTop = 0;
+  $('cn').textContent = SRC[r[18]] + (lmOf(r) ? ', with landmark details modeled by hand' : '') + (r[0] ? '. City building no. ' + r[0] + '.' : '.'); $('card').hidden = false; frameView(); $('card').scrollTop = 0;
 }
 // on phones the card covers the lower half, so slide the view up
 function frameView() { innerWidth <= 760 && !$('card').hidden ? cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * .2, innerWidth, innerHeight) : cam.clearViewOffset(); }

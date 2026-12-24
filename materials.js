@@ -38,7 +38,7 @@ export function propMaterial(o, key) {
   });
 }
 
-const COMMON_VARY = `varying vec3 vWp;varying vec2 vFuv;flat varying vec4 vD0;flat varying vec4 vD1;flat varying vec4 vD2;flat varying float vBid;varying vec3 vWn;`;
+const COMMON_VARY = `varying vec3 vWp;varying vec2 vFuv;flat varying vec4 vD0;flat varying vec4 vD1;flat varying vec4 vD2;flat varying float vBid;flat varying float vLm;flat varying vec2 vPk;varying vec3 vWn;`;
 
 // Sky fill light carries less blue than the raw sky, or shaded streets turn navy.
 THREE.ShaderChunk.lights_fragment_maps += `
@@ -55,12 +55,13 @@ export function buildingMaterial() {
     glowU(s); Object.assign(s.uniforms, m.userData.u, WALL, { sunDir: U.sunDir, night: U.night, uSel: U.sel, uSelTile: U.selTile });
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 aUv;attribute float aB;uniform highp sampler2D tData;\n${COMMON_VARY}varying vec2 vLocal;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        int bi=int(aB+.5);vD0=texelFetch(tData,ivec2(0,bi),0);vD1=texelFetch(tData,ivec2(1,bi),0);vD2=texelFetch(tData,ivec2(2,bi),0);vBid=aB;
+        int bi=int(aB+.5);vD0=texelFetch(tData,ivec2(0,bi),0);vD1=texelFetch(tData,ivec2(1,bi),0);vD2=texelFetch(tData,ivec2(2,bi),0);vLm=texelFetch(tData,ivec2(3,bi),0).x;vPk=aUv;vBid=aB;
         vWn=normal;vFuv=aUv;vLocal=vec2(position.x,-position.z);vWp=(modelMatrix*vec4(position,1.)).xyz;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${COMMON_VARY}varying vec2 vLocal;uniform float night,uSel,uSelTile,tileId,roofOn;uniform sampler2D tRoof;float fRough=.88,fMetal=0.;vec3 fEmi=vec3(0.);\n${NOISE}${GLOW}${FACADE}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${COMMON_VARY}varying vec2 vLocal;uniform float night,uSel,uSelTile,tileId,roofOn;uniform sampler2D tRoof;uniform highp sampler2D tData;float fRough=.88,fMetal=0.;vec3 fEmi=vec3(0.);\n${NOISE}${GLOW}${FACADE}`)
       .replace('#include <color_fragment>', `
         diffuseColor.rgb=mix(vec3(dot(vD0.rgb,vec3(.3,.6,.1))),vD0.rgb,.74);
-        if(vFuv.x<-5.){trim(diffuseColor.rgb,fRough);fN=normalize(vWn);}
+        if(vPk.x<-50.)solid(diffuseColor.rgb,fRough,fMetal,fEmi);
+        else if(vFuv.x<-5.){trim(diffuseColor.rgb,fRough);fN=normalize(vWn);}
         else if(vFuv.x<-.5){fN=normalize(vWn);
           vec3 rc=vD2.rgb;vec2 ru=vec2((vLocal.x+64.)/640.,1.-(vLocal.y+64.)/640.);
           float tall=smoothstep(60.,95.,vD2.w);

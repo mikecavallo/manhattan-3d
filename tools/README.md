@@ -33,3 +33,13 @@ OpenStreetMap data is ODbL: keep the attribution in the page's "About the data" 
 ## Facades
 
 `facade.js` draws every wall in the shader: window recesses, sills, air conditioners, rooms and reflections are traced per pixel, not modeled. Styles are numbered in `pack.py` (0 brick to 11 Vessel). `details.js` places stoops, fire escapes, doors and canopies by building age, class and height. Cornices are built in `worker.js`.
+
+## Landmarks
+
+Three files, all keyed by the city's building number (BIN):
+
+- `landmarks.js`: window pattern, floor height, materials and night lighting per building. `f` lists facade types, `pick` chooses one per wall, `from` switches type above a height.
+- `monuments.js`: geometry the survey does not have (crowns, domes, porticos, statues, signs). `drop` says which survey parts to leave out or cut down.
+- `kit.js`: the modeling helpers those two use. Coordinates are metres in the building's own frame; a front faces -y.
+
+`worker.js` adds this geometry to the same mesh as every other building, so picking, shadows and streaming need nothing extra.

@@ -1,6 +1,7 @@
 // Things that stick out of street fronts: brownstone stoops, tenement fire escapes, lobby doors and canopies.
 // Which buildings get them follows city records (age, class, height). Their exact position on the facade is a guess.
 import * as THREE from './lib/three.module.js';
+import { lmOf } from './landmarks.js';
 
 const FIX = .012; // tiny lamp value: keeps the part's own colour instead of the building's
 
@@ -42,6 +43,7 @@ export function makeDetails({ pool, merge, box, cyl, sph, mat, touch, height, fo
     const F = t.fronts, S = t.s || [], out = [], seen = new Map(), near = (x, y, r) => S.some(s => Math.hypot(s[2] / 10 - x, s[3] / 10 - y) < s[5] / 20 + r);
     for (let i = 0; i < F.length; i += 8) { const b = F[i]; (seen.get(b) || seen.set(b, []).get(b)).push(i); }
     for (const [b, L] of seen) {
+      if (lmOf(t.b[b])) continue; // hand-built landmarks bring their own doors
       const r = t.b[b], s = r[9], cl = String(r[3] || ''), y = r[4], fl = r[5], seed = ((r[0] || b * 7919) * .61803) % 1, h2 = seed * 13.7 % 1, h3 = seed * 31.3 % 1, gf = Math.max(r[12] / 100, 3.7);
       L.sort((p, q) => F[q + 5] - F[p + 5]); let i = L.find(j => F[j + 5] < 19) ?? L[0]; const w = F[i + 5], x = F[i + 1], z = F[i + 2], nx = F[i + 3], ny = F[i + 4], top = F[i + 7] - F[i + 6], a = Math.atan2(nx, -ny), tx = -ny, ty = nx;
       const put = (k, o, dy, ys) => out.push([k, x + tx * o, z + ty * o, a, r[8] / 10 + dy, ys || 1, r[10], h2]);
