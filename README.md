@@ -182,7 +182,7 @@ cd tools
 | Vehicles | [Open Robotics](https://app.gazebosim.org/openrobotics/fuel/models) | CC0 |
 | Photos in the Times Square ads | [Lorem Picsum](https://picsum.photos) and Unsplash photographers | Unsplash license |
 | Shop logos | [Wikimedia Commons](https://commons.wikimedia.org) and [Simple Icons](https://simpleicons.org) | [Listed one by one](tools/logos/CREDITS.md) |
-| 3D engine | [three.js](https://threejs.org) | [MIT](lib/LICENSE.txt) |
+| 3D engine | [three.js](https://threejs.org) | [MIT](lib/LICENSE) |
 | Fonts | Anton, Archivo Black, Playfair Display | [OFL](lib/fonts/OFL.txt) |
 
 If you reuse the map data, keep the OpenStreetMap credit. The ODbL requires it.

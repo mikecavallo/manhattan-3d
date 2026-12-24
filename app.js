@@ -113,7 +113,7 @@ function onWorker(e) {
   } else if (m.t === 'blockdone') { if (++blocksDone === blocksAll) progress(); pump(); }
   else if (m.t === 'error') { console.error(m.msg); if (m.of && m.of.t === 'block') { if ((m.of.tries = (m.of.tries || 0) + 1) < 3) { setTimeout(() => wOf(m.of.id).postMessage(m.of), 1200); } else { failed++; blocksDone++; progress(); pump(); } } }
 }
-let blocksDone = 0, blocksAll = 1, failed = 0, nb = 0, opened = false;
+let blocksDone = 0, blocksAll = 1, failed = 0, nb = 0, opened = false, coverT = 0;
 function progress() {
   const p = totalB ? loadedB / totalB : 0; if ($('load')) { $('bar').style.width = (p * 100).toFixed(1) + '%'; $('loadt').textContent = nb ? nb.toLocaleString() + ' buildings placed' : 'Reading city records'; } $('mini').textContent = p < 1 || blocksDone < blocksAll ? Math.min(99, Math.round(p * 100)) + '% of the island loaded' : failed ? failed + ' areas failed to load. Reload to retry.' : '';
   if (!opened && p > .3) { opened = true; $('load').classList.add('out'); setTimeout(() => $('load').remove(), 900); }
@@ -649,8 +649,13 @@ function jumps() {
   const J_ = { 'Times Square': () => { setHour(20); $('hour').value = 20; street(-73.98548, 40.75802, 29 + 180); }, 'Wall Street': () => street(-74.00985, 40.70722, 300), 'Central Park': () => goTo(...LLG(-73.9685, 40.7790), { dist: 1900, pitch: .42, yaw: .5 }), 'Brooklyn Bridge': () => goTo(...LLG(-73.9985, 40.7072), { dist: 900, pitch: .24, yaw: -.75 }), 'High Line': () => highLine(-2060, -1899, 1.95), 'Hudson Yards': () => goTo(-1985, -1830, { dist: 300, pitch: .4, yaw: 2.3 }), 'Harlem, 125th St': () => street(-73.9500, 40.80985, 119), 'Whole island': () => goTo(HOME.x, HOME.y, HOME) };
   $('go').innerHTML = Object.keys(J_).map(k => `<button type="button">${k}</button>`).join(''); [...$('go').children].forEach(b => b.onclick = () => { closeCard(); J_[b.textContent](); });
 }
-// stand on the park itself: the deck has to be there before the walk starts
-function highLine(x, y, yaw) { if (rig.mode === 'street') toMap(true); west.load(); enterStreet(x, y, yaw, 1); }
+// Stand on the park itself. On a cold start the deck may still be loading: then wait at that spot and step up once it is there.
+const WT = ['-5_-7', '-5_-6', '-5_-5', '-4_-5', '-4_-4', '-5_-4']; let deckGoal = null; // the tiles it runs through
+function highLine(x, y, yaw) { if (rig.mode === 'street') toMap(true); west.load(); if (!west.ready) say('Loading the High Line'); enterStreet(x, y, yaw, 1); deckGoal = [x, y]; }
+function toDeck() {
+  if (!deckGoal || rig.tw || !west.ready) return; const [x, y] = deckGoal, d = west.deckAt(x, y); deckGoal = null;
+  if (rig.mode === 'street' && !rig.fly && d > rig.z + 1 && Math.hypot(rig.sx - x, rig.sy - y) < 25) { rig.sx = x; rig.sy = y; rig.z = d; rig.eye = d + 1.72; rig.vz = 0; rig.air = false; lastPool = null; shadowDirty = true; }
+}
 function street(lo, la, deg) { const [x, y] = LLG(lo, la); if (rig.mode === 'street') toMap(true); enterStreet(x, y, deg * Math.PI / 180); }
 
 /* ---------- main loop ---------- */
@@ -659,17 +664,18 @@ const crowd = makeCrowd(scene, movers, touch, height, isSolid, west); let tsq = 
 let last = performance.now(), fr = 0, frT = last, k250 = 0;
 function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(.06, (now - last) / 1000); last = now; if (document.hidden) return;
+  if (!opened) { fr = 0; frT = now; if (now < coverT) return; coverT = Infinity; setTimeout(() => { coverT = performance.now() + 1200; }); } // the loading screen covers the city: draw rarely, so the time goes to loading
+  if (++fr && now - frT > 2500 && !dbg.lock) { const f = fr * 1000 / (now - frT); fr = 0; frT = now; const mx = Math.min(devicePixelRatio || 1, touch ? 1.5 : 1.75); if (f < 26 && dpr > .7) { dpr = Math.max(.7, dpr * .82); size(); } else if (f > 55 && dpr < mx) { dpr = Math.min(mx, dpr * 1.12); size(); } } // before drawing: a resize clears the picture
   U.time.value = calm ? 0 : now / 1000; move(dt); place();
   if (rig.mode === 'fly') { const n = clamp(rig.dist * .03, .5, 40); if (Math.abs(n / cam.near - 1) > .15) { cam.near = n; cam.far = 45000; cam.updateProjectionMatrix(); } }
   const agl = cam.position.y - height(cam.position.x, -cam.position.z), st = rig.mode === 'street';
   if (st) { let n = agl > 6 ? .6 : .2; if (agl > 60) { let top = 0; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const t = tileAt(cam.position.x + i * TS, -cam.position.z + j * TS); if (t) top = Math.max(top, t.top || 0); } n = clamp((cam.position.y - top) * .25, .6, 40); } if (Math.abs(n / cam.near - 1) > .15) { cam.near = n; cam.far = 45000; cam.updateProjectionMatrix(); } }
   scene.fog.density = st && agl < 500 ? lerp(.00022, .00012, agl / 500) : lerp(.00013, .000035, clamp(cam.position.y / 5000, 0, 1));
-  if (now - k250 > 220) { k250 = now; stream(); hud(); tip(); if (west.step(cam.position.x, -cam.position.z, blocksDone >= blocksAll && !!blocksAll)) shadowDirty = true; }
+  if (now - k250 > 220) { k250 = now; stream(); hud(); tip(); if (west.step(cam.position.x, -cam.position.z, WT.every(k => tiles.has(k)))) shadowDirty = true; toDeck(); }
   const low = around(), rr = clamp(agl * 1.5, 42, 130), day = low && agl < 130 && U.night.value < .6; movers.begin(); movers.reach = day ? rr * 1.35 : 0; carsStep(dt, cam.position.x, -cam.position.z, low); crowd.step(dt, cam, traffic && low && agl < 120, nearStores, st && agl < 4, calm); movers.end();
   if (!dbg.pause) { dirOf(rig.yaw, 0, tmp); movers.render(cam, day, cam.position.x + tmp.x * rr * .6, cam.position.y - agl, cam.position.z + tmp.z * rr * .6, rr); }
   if (tsq) tsq.update(cam.position.x, cam.position.z); shadows();
   if (!dbg.pause) renderer.render(scene, cam); labelsStep();
-  if (++fr && now - frT > 2500 && !dbg.lock) { const f = fr * 1000 / (now - frT); fr = 0; frT = now; const mx = Math.min(devicePixelRatio || 1, touch ? 1.5 : 1.75); if (f < 26 && dpr > .7) { dpr = Math.max(.7, dpr * .82); size(); } else if (f > 55 && dpr < mx) { dpr = Math.min(mx, dpr * 1.12); size(); } }
 }
 async function start() {
   setHour(hour); $('hour').value = hour; setMode('fly'); rig.map || toFlight(); jumps();

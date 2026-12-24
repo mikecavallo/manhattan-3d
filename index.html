@@ -80,6 +80,7 @@ dialog::backdrop{background:rgba(0,0,0,.55)}dialog h2{margin:0 0 8px;font-size:2
 @media(pointer:coarse){body[data-mode=street] #pad{display:grid}}
 @media(max-width:760px) and (pointer:coarse){body[data-mode=street] #sign{bottom:auto;top:136px}}
 #sign span{white-space:nowrap}
+@media(min-width:761px) and (max-width:1180px){#sign{bottom:128px}} /* the bar below wraps to two rows here */
 @media(max-width:760px){#hint,#keys{display:none}#sign{bottom:128px}#sign span{font-size:16px;padding:4px 10px 3px}#bot{gap:6px}#nav{bottom:132px}#card{top:auto;bottom:0;right:0;left:0;width:100%;max-height:52vh}#mini{bottom:122px}#time{flex:1}input[type=range]{flex:1;width:60px}h1{font-size:20px}body[data-mode=street] #go{display:none}#bot button{padding:0 11px;font-size:15px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
