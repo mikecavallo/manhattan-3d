@@ -46,7 +46,7 @@ section{padding-block:clamp(44px,7vw,96px)}
 .dark{background:var(--blk);color:#fff}.dark p{color:#d6d9db}
 .g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}.g figure{margin:0;position:relative}.g img{aspect-ratio:16/10;object-fit:cover}
 .g figcaption{position:absolute;left:10px;bottom:10px;background:var(--grn);color:#fff;border:2px solid #fff;border-radius:4px;padding:4px 10px 3px;font-weight:700;font-size:15px;line-height:1.2}
-.g .big{grid-column:span 2;grid-row:span 2}.g .big img{height:100%}
+.g .big{grid-column:span 2;grid-row:span 2}.g .big img{height:100%}@media(min-width:861px){.g .wide{grid-column:1/-1}.g .wide img{aspect-ratio:12/5}}
 .emb{position:relative;aspect-ratio:16/9;background:#000;margin-top:26px}.emb iframe,.emb img{position:absolute;inset:0;width:100%;height:100%;border:0;object-fit:cover}.emb .btn{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);white-space:nowrap}
 pre{margin:0;padding:16px;background:#fff;color:#121314;overflow-x:auto;font:15px/1.5 ui-monospace,Menlo,Consolas,monospace}
 .who{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:26px 30px;margin-top:30px}.who div{border-top:5px solid var(--ink);padding-top:14px}.who p{margin:0}
@@ -103,12 +103,13 @@ footer{background:var(--blk);color:#b9bdc1;padding-block:44px;font-size:15px}foo
 <section class="dark" style="padding-bottom:0"><div class="w" style="margin-bottom:34px"><h2>Then go downstairs and walk the block</h2>
   <p style="max-width:40em">Real storefronts, street trees from the city's tree census, parked cars where the signs allow parking. Any season, any hour, or the weather outside right now.</p></div>
   <div class="g">
-    <figure class="big"><img src="docs/street.jpg" alt="A tree-lined West Village street with people, a taxi and shops" loading="lazy"><figcaption>West Village</figcaption></figure>
+    <figure class="big"><img src="docs/avenue.jpg" alt="Fifth Avenue in the high 20s with shops, a sidewalk shed and parked cars" loading="lazy"><figcaption>Fifth Avenue</figcaption></figure>
     <figure><img src="docs/times-square.jpg" alt="Times Square at night with lit screens" loading="lazy"><figcaption>Times Square</figcaption></figure>
     <figure><img src="docs/rain.jpg" alt="A wet street at night with reflections" loading="lazy"><figcaption>Rain</figcaption></figure>
     <figure><img src="docs/park.jpg" alt="Central Park in fall color" loading="lazy"><figcaption>Central Park, fall</figcaption></figure>
     <figure><img src="docs/snow.jpg" alt="A side street in snow" loading="lazy"><figcaption>Snow</figcaption></figure>
     <figure><img src="docs/high-line.jpg" alt="Walking the High Line" loading="lazy"><figcaption>The High Line</figcaption></figure>
+    <figure class="wide"><img src="docs/night.jpg" alt="Lower Manhattan after dark, offices lit floor by floor" loading="lazy"><figcaption>After dark</figcaption></figure>
   </div>
 </section>
 
