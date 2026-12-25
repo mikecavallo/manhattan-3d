@@ -83,6 +83,8 @@ export function buildingMaterial() {
           float g=.86+.2*vn(vWp.xz*.7)+.08*vn(vWp.xz*3.1);
           rc=mix(rc,vec3(.30,.295,.285),max(tall,.25));
           if(roofOn>.5&&ru.x>0.&&ru.x<1.&&ru.y>0.&&ru.y<1.){vec3 ph=texture2D(tRoof,ru).rgb;rc=mix(ph,rc*g,tall);}else rc*=g;
+          float rd2=length(vWp-cameraPosition);if(rd2<260.){float rk=1.-smoothstep(90.,260.,rd2);vec2 rq=mat2(.8746,.4848,-.4848,.8746)*vWp.xz;float se=abs(fract(rq.x/.98)-.5),pw=fwidth(vWp.x)+fwidth(vWp.z);   // the photo is soft up close: add roofing felt, its seams and grit, each only while a pixel can hold it
+            rc*=1.+rk*((vn(vWp.xz*9.)-.5)*.22*clamp(1.3-pw*10.,0.,1.)+(vn(vWp.xz*31.)-.5)*.22*clamp(1.3-pw*34.,0.,1.)+(vn(vWp.xz*.9)-.5)*.16)-rk*.16*smoothstep(.485-pw,.5,se)*clamp(1.2-pw*8.,0.,1.);}
           diffuseColor.rgb=rc;fRough=.93;
         } else facade(diffuseColor.rgb,fRough,fMetal,fEmi);
         if(uLay>.5){float ll=clamp(dot(diffuseColor.rgb,vec3(.3,.6,.1)),0.,1.);if(vLay.x<0.){diffuseColor.rgb=vec3(.20+.22*ll);fEmi*=.35;}else{diffuseColor.rgb=vLay*(.66+.5*ll);fEmi=fEmi*.2+vLay*mix(.05,.42,night);fRough=max(fRough,.6);fCity=0.;}}
@@ -149,7 +151,7 @@ export function groundMaterial(AR, AROUND, mark) {
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         {vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),r1=cross(sy,normal),r2=cross(normal,sx);float dt2=dot(sx,r1);vec3 gg2=sign(dt2)*(dFdx(gBump)*r1+dFdy(gBump)*r2);normal=normalize(abs(dt2)*normal-gg2);}`)
       .replace('#include <opaque_fragment>', '#include <opaque_fragment>' + (mark ? '\ngl_FragColor.a=1.-gWet;' : ''))
-      .replace('#include <emissivemap_fragment>', '{vec3 gv=normalize(vWp-cameraPosition);float gf=pow(1.-abs(gv.y),4.);if(ctxK>.5&&night>0.)totalEmissiveRadiance+=lamps(vWp.xz,diffuseColor.rgb)*night*1.1;totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.72,.44)*night*mix(.32,.44,smoothstep(250.,2200.,length(vWp-cameraPosition)))+diffuseColor.rgb*glowAt(vWp,vec3(0.),.03)+.10*gf*glowAt(vWp+vec3(gv.x,0.,gv.z)*22.,vec3(0.),.03);}');
+      .replace('#include <emissivemap_fragment>', '{vec3 gv=normalize(vWp-cameraPosition);float gf=pow(1.-abs(gv.y),4.);float gz=length(vWp-cameraPosition),pl=mix(.55+1.2*pow(vn(vWp.xz/11.),2.),1.,smoothstep(900.,2500.,gz));if(night>0.)totalEmissiveRadiance+=lamps(vWp.xz,ctxK>.5?diffuseColor.rgb:vec3(.2))*night*(ctxK>.5?1.1:rd*smoothstep(150.,600.,gz)*.9);totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.77,.52)*night*pl*mix(.32,.40,smoothstep(250.,2200.,gz))+diffuseColor.rgb*glowAt(vWp,vec3(0.),.03)+.10*gf*glowAt(vWp+vec3(gv.x,0.,gv.z)*22.,vec3(0.),.03);}');
   };
   m.customProgramCacheKey = () => 'ground';
   return m;

@@ -129,7 +129,9 @@ void facade(inout vec3 col,inout float rough,inout float metal,inout vec3 emi){
   float op=0.,gm=0.,sun=1.,ao=1.,glassy=0.;vec3 gl=vec3(.05),lamp=vec3(0.);
   vec2 cid=id+vec2(floor(L*7.),seed*91.);vec4 r=vec4(h21(cid),h21(cid+7.7),h21(cid+13.1),h21(cid+29.3));
   bool office=lm?H>45.&&qa.w<.5:st>4.5&&st<5.5||st>6.5&&st<8.5||st>1.5&&st<2.5&&H>45.;
-  float occ=(office?.46:.36)*(.55+.9*h21(vec2(seed*37.,3.))),on=step(1.-occ,h21(cid+vec2(3.1,floor(seed*50.))));
+  float occ=(office?.46:.36)*(.55+.9*h21(vec2(seed*37.,3.))),flr=office?mix(.25,1.75,step(.55,h21(vec2(id.y+.5,floor(seed*97.)+.3)))):1.,
+    pick=h21(cid+vec2(3.1,floor(seed*50.)));if(office)pick=mix(pick,h21(vec2(floor(id.x/5.),id.y)+vec2(seed*61.,L)),.65);  // offices light up by floor and by stretch of floor, homes one window at a time
+  float on=step(1.-min(occ*flr,.95),pick);
   if(st>4.5&&st<8.)on=max(on*.8,step(.88,h21(vec2(id.y,seed*77.))));
   if(ground)on=max(on,.6*step(.4,r.x));
   vec3 warm=mix(vec3(1.,.66,.34),vec3(.92,.94,1.),step(.68,r.y)*(office?1.:.35));
@@ -233,13 +235,23 @@ void facade(inout vec3 col,inout float rough,inout float metal,inout vec3 emi){
   float olit=max(-S.z,0.)*smoothstep(-.02,.08,sunDir.y);
   vec3 city=mix(oc,vec3(.05,.06,.07),owin*.85)*(.20+1.05*olit)*(1.-night*.97)+vec3(1.,.66,.36)*owin*night*step(.62,h21(floor(vec2(q.x/2.4,q.y/3.3))))*.45;
   city=mix(vec3(.13,.13,.135)*(1.-night*.93),city,smoothstep(0.,.8,q.y));
-  city=mix(city,(vec3(.42,.49,.58)+.20*olit)*(1.-night*.95),max(smoothstep(35.,260.,t),smoothstep(22.,90.,m.y))*(coated?.9:.6));
+  city=mix(city,(vec3(.41,.46,.52)+.20*olit)*(1.-night*.95),max(smoothstep(35.,260.,t),smoothstep(22.,90.,m.y)*(coated?.55:1.))*(coated?.9:.6));
   float f0=coated?mix(.10,.46,refl):.085,F=f0+(1.-f0)*pow(1.-clamp(vz,0.,1.),5.);
-  under=max(under,smoothstep(.03,-.06,rl.y));
+  // glass seen from above mirrors what lies below it: roofs, streets, and haze farther out
+  float dn=smoothstep(.03,-.06,rl.y),clr=(1.-under)*dn;
+  if(clr>.01){
+    float tg=min(m.y/max(-rl.y,.02),7000.),ft=max(abs(gx.x)+abs(gy.x),abs(gx.y)+abs(gy.y))*(1.+tg/max(dist,1.));vec2 gp=vec2(m.x+rl.x*tg,rl.z*tg)+seed*900.;
+    vec2 rf=gp/vec2(15.,20.);float r1=mix(vn(rf),h21(floor(rf)),.22),r2=vn(gp/vec2(47.,63.)+3.3),fd=1.-smoothstep(5.,26.,ft/sqrt(max(-rl.y,.04)));
+    vec3 roof=mix(vec3(.12,.115,.11),mix(vec3(.36,.345,.32),vec3(.27,.175,.135),smoothstep(.45,.75,vn(rf*.61+9.))),smoothstep(.15,.9,r1));roof*=.6+.8*r2;
+    vec2 sg=abs(fract(gp/vec2(270.,80.))-.5);roof=mix(roof,vec3(.095,.10,.095),max(smoothstep(.43,.47,sg.x),smoothstep(.35,.42,sg.y))*.8);
+    roof=mix(vec3(.19,.18,.165)*(.75+.5*vn(gp/140.)),roof,fd);
+    vec3 grd=roof*(.45+1.15*smoothstep(-.02,.25,sunDir.y))*(1.-night*.96)+vec3(1.,.66,.36)*night*(.02+.10*step(.8,r1)*fd);
+    city=mix(city,mix(vec3(.42,.47,.53)*(.55+.55*smoothstep(-.02,.25,sunDir.y))*(1.-night*.95),grd,exp(-tg/1900.)),clr);}
+  under=max(under,dn);
   fCity=under*pane;fCityC=city*F*(coated?mix(vec3(1.),gc*2.,.5):vec3(1.));
   float lf=clamp(1.35-max(fw.x,fw.y)*1.5,0.,1.);
   // from afar windows merge into clusters: pick lit cells from a coarser grid as they shrink below a pixel, so a skyline keeps its sparkle
-  if(night>0.&&!blank){float lv=max(0.,ceil(log2(max(max(fw.x,fw.y),.001)*.85))),k2=exp2(lv);vec2 ci=floor((id+.5)/k2);float h1=h21(ci+vec2(seed*91.+lv*17.,L)),h2=h21(ci+vec2(lv*5.,seed*13.)),far=step(1.-occ,h1)*(.5+h2);far=mix(far,occ,clamp(.15+lv*.15,0.,.8));
+  if(night>0.&&!blank){float lv=max(0.,ceil(log2(max(max(fw.x,fw.y),.001)*.85))),k2=exp2(lv);vec2 ci=floor((id+.5)/k2);float h1=h21(ci+vec2(seed*91.+lv*17.,L)),h2=h21(ci+vec2(lv*5.,seed*13.)),f3=office?mix(mix(.25,1.75,step(.55,h21(vec2(ci.y+.5,floor(seed*97.)+.3)))),1.,min(lv*.18,.7)):1.,far=step(1.-min(occ*f3,.95),h1)*(.35+2.6*h2*h2*h2);far=mix(far,occ*f3,clamp(.15+lv*.15,0.,.8));
     emi+=mix(mix(vec3(1.,.70,.40),vec3(.95,.93,.92),step(.7,h2)*(office?.9:.3))*min(area,.55)*far*(coated?.62:1.05),lamp*gm*(1.-covP),lf)*night;}
   if(lm&&q8.w>0.)emi+=q8.rgb*col*night*smoothstep(q8.w-4.,q8.w+18.,m.y)*(1.-.5*gm*fade)*(.75+.35*vn(vec2(m.x*.25,m.y*.05)));
   vec3 Rn=normalize(vWn);fN=normalize(T*nl.x+cross(Rn,T)*nl.y+Rn*max(nl.z,.05));
@@ -264,6 +276,7 @@ void solid(inout vec3 col,inout float rough,inout float metal,inout vec3 emi){
   else if(id<11.5){rough=.42;} // white painted steel
   else if(id<12.5){col*=.35;emi+=vec3(1.,.72,.42)*night*.28;} // deep interior
   else if(id<13.5){rough=.07;metal=.75;} // mirrored glass
+  else if(id>17.5){vec2 w=fwidth(vec2(m.x/.19,m.y/.62));float s=floor(m.x/.19),k=clamp(1.3-w.x*2.,0.,1.),z=clamp(1.3-w.y*2.5,0.,1.);col*=mix(1.,.72+.5*h21(vec2(s,3.)),k)*(.80+.34*vn(vec2(m.x*3.,m.y*.35)));col*=1.-.45*k*(1.-bar(fract(m.x/.19),.05,.95,w.x+.02));if(!up)col*=1.-.55*z*bar(fract(m.y/.62),.0,.10,w.y+.02);rough=.9;} // cedar staves and iron hoops
   else if(id>16.5){float s=vn(vec2(m.x*.9,m.y*.9));rough=.15+.10*s;metal=.94;col*=.90+.16*s;emi+=col*night*(.03+.42*max(0.,-R.y));} // polished copper steel, lit from below at night
   else if(id>15.5){col*=.2;rough=.2;emi+=vec3(1.,.97,.90)*night*2.4;} // crown lights: dark by day
   else if(id<15.5){vec2 g=vec2(m.x/3.1,dot(vWp,B)/3.4),f=fract(g),w=fwidth(g)*.7+.001;float k=bar(f.x,.1,.9,w.x)*bar(f.y,.34,.86,w.y),v=clamp(1.3-max(w.x,w.y)*2.,0.,1.);col=mix(mix(col,vec3(.12,.13,.14),.42),mix(col,vec3(.07,.08,.09),k),v);rough=mix(.45,.15,k*v);emi+=vec3(1.,.70,.38)*night*k*step(.6,h21(floor(g)))*.5*v;} // sloping wall of apartments

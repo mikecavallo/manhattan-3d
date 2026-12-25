@@ -127,13 +127,23 @@ Pick the season, the weather and the hour, or press **Right now** for New York a
 
 About 450 brands carry their real logo over the window, and 90 of them also on a sign that hangs over the sidewalk. Everyone else gets a lettered sign with their name. Signs light up at night.
 
-![A Chick-fil-A corner at night, with T-Mobile and McDonald's down the block](docs/shops.jpg)
+![A Just Salad corner in the evening, with T-Mobile and McDonald's down the block](docs/shops.jpg)
 
 ### Times Square
 
 The screens hang on the real surveyed walls. The ads scroll, the tickers run, and the light spills onto the street. The brands and ads on the screens are made up.
 
 ![Times Square at night](docs/times-square.jpg)
+
+### From the air
+
+Glass towers mirror the roofs and streets below them. Their tint follows the decade they were built where no color is on record: bronze and black in the 1960s, clear and neutral today. After dark, offices light up floor by floor and homes one window at a time, and the skyline streaks across the harbor.
+
+Flat roofs have parapets, stair bulkheads, chimneys, cooling towers and air conditioners, and about 5,800 of them carry a wooden water tank. Which roofs get what follows each building's age, height and use. The exact spot is a guess, so none of it counts in the sunlight figures.
+
+![Rooftops with parapets, chimneys, cooling units and a water tank](docs/roofs.jpg)
+
+![Midtown from the south in the late afternoon](docs/midtown.jpg)
 
 ### The High Line
 
@@ -153,7 +163,7 @@ Trees come from the city tree census and a one-meter canopy map, so Central Park
 
 ### Landmarks
 
-33 landmarks have hand-built parts: the Vessel, the Chrysler crown, the Statue of Liberty, Grand Central, the Flatiron, the Guggenheim, the Oculus and others. Another 26 keep the surveyed shape with their own windows, materials and night lighting.
+33 landmarks have hand-built parts: the Vessel, the Chrysler crown, the Statue of Liberty, Grand Central, the Flatiron, the Guggenheim, the Oculus and others. Another 26 keep the surveyed shape with their own windows, materials and night lighting, and 25 more well-known towers have their facades drawn by hand.
 
 | | |
 | --- | --- |
@@ -202,6 +212,7 @@ worker.js        turns packed footprints into meshes, off the main thread
 facade.js        the wall shader: windows, rooms, brick, stone, glass, metal
 materials.js     storefronts, signs, water, ground, sky
 details.js       stoops, fire escapes, lobby doors, canopies
+rooftops.js      what stands on flat roofs: water tanks, bulkheads, chimneys, cooling towers
 config.js        two switches: a contact email, and StreetEasy's asking rents on or off
 landmarks.js     per-building overrides, keyed by the city's building number (BIN)
 towers.js        the same for well-known office and apartment towers: facades only, drawn by hand

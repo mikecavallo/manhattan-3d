@@ -6,11 +6,15 @@ const blank = () => { const t = new THREE.DataTexture(new Uint8Array([120, 116, 
 const box = b => new THREE.Vector4(b[0], b[3], b[2] - b[0], b[3] - b[1]);
 export const AR = { arN: { value: blank() }, arF: { value: blank() }, arNb: { value: box(NEAR) }, arFb: { value: box(FAR) }, arOn: { value: 0 } };
 const H = 'float ah(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}';
-// lights of a city seen from far off: one lamp or window in most 24 m cells, averaged once a cell is smaller than a pixel
+// lights of a city seen from far off: one lamp or window in most 24 m cells, in larger cells farther out, each about a pixel wide, so the far boroughs stay points of light
 export const AROUND = `uniform sampler2D arN,arF;uniform vec4 arNb,arFb;uniform float arOn;${H}
   vec4 around(vec2 q,float b){vec2 n=vec2(q.x-arNb.x,q.y+arNb.y)/arNb.zw,f=vec2(q.x-arFb.x,q.y+arFb.y)/arFb.zw;vec2 e=min(n,1.-n)*arNb.zw;float k=smoothstep(0.,900.,min(e.x,e.y));return mix(texture2D(arF,f,b),texture2D(arN,clamp(n,.0005,.9995),b),k);}
-  vec3 lamps(vec2 q,vec3 c){float l=dot(c,vec3(.3,.6,.1)),town=smoothstep(.05,.16,l)*(1.-smoothstep(.0,.05,c.g-c.r*1.05));vec2 g=q/24.,i=floor(g),f=fract(g)-.5;float r=ah(i),w=max(length(fwidth(g)),.02),s=.06+w*.7,d=length(f-(vec2(ah(i+3.1),ah(i+7.7))-.5)*.6);
-    float p=smoothstep(s,s*.2,d)*step(.34,r)*min(1.,.05/(s*s*3.));p=mix(p,.16,smoothstep(.35,1.2,w));return mix(vec3(1.,.62,.30),vec3(.9,.92,1.),step(.80,r))*p*(.25+.75*town);}`;
+  vec3 lamps(vec2 q,vec3 c){float l=dot(c,vec3(.3,.6,.1)),town=smoothstep(.05,.16,l)*(1.-smoothstep(.0,.05,c.g-c.r*1.05));
+    vec2 dx=dFdx(q),dy=dFdy(q);float det=dx.x*dy.y-dx.y*dy.x,A=max(max(length(dx),length(dy)),.001),B=max(abs(det)/A,.001);det=det<0.?min(det,-1e-5):max(det,1e-5);
+    float S=24.*exp2(max(0.,ceil(log2(sqrt(A*B)*2.4/24.))));vec2 g=q/S,i=floor(g);float r=ah(i),r2=ah(i+17.3);
+    vec2 f=(fract(g)-.5-(vec2(ah(i+3.1),ah(i+7.7))-.5)*.7)*S,px=vec2(dy.y*f.x-dy.x*f.y,dx.x*f.y-dx.y*f.x)/det;                       // from the lamp, in metres and in pixels
+    float d=min(length(f)/1.6,length(px)/1.05),p=smoothstep(1.,.25,d)*step(.22,r)*(.20+1.5*r2*r2*r2);
+    return (mix(vec3(1.,.70,.40),vec3(.92,.94,1.),step(.62,r))*p+vec3(1.,.74,.46)*.035)*(.12+.88*town);}`;
 export function outerMaterial() { // plain massing across the rivers, colored from the photo, with windows
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: .9 });
   m.onBeforeCompile = s => {

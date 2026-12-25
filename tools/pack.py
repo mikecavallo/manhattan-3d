@@ -30,7 +30,8 @@ def jit(c,seed,a=.07):
 def pick(l,seed):return l[int(hashlib.md5(('p'+str(seed)).encode()).hexdigest(),16)%len(l)]
 # styles: 0 brick 1 rowhouse 2 stone 3 castiron 4 postwar 5 curtainwall 6 glass resi 7 ribbon 8 industrial 9 institution 10 plain
 RED=[0x9b5642,0x8c4a3b,0xa3634c,0x7d4336,0xb07a5e];TAN=[0xc7ab86,0xd2bd98,0xbfa27c,0xcdb79a];LIME=[0xd8cdb6,0xcfc4ae,0xe0d7c3,0xc9bfae];BRST=[0x7a5140,0x6d4738,0x855c48,0x8f6a55]
-GL=[0x7f9db0,0x6b8aa0,0x8fb0bd,0x5f7f93,0x93a9b3];WHB=[0xe3ddd0,0xd9d2c4,0xcfc7b8]
+WHB=[0xe3ddd0,0xd9d2c4,0xcfc7b8]
+GLASS=[(1985,[0x4a4238,0x38393b,0x5d6a66,0x676e70,0x54503f]),(2001,[0x5f7a7c,0x6b8494,0x767f83,0x5d6e66,0x857c72]),(9999,[0x8a979d,0x9ba4a6,0x7d8a90,0xa5afb0,0x708490,0x87928d,0x7b93a2])]   # tints by decade: a guess where no color is on record
 def style(p,o,lp,h,fl,bin_):
     c=(p.get('bldgclass') or '')if p else '';k=c[:1];y=int(num(p.get('yearbuilt')) if p else 0);own=(p.get('ownername') or '')if p else ''
     s=None;co=None
@@ -44,7 +45,7 @@ def style(p,o,lp,h,fl,bin_):
         elif any(q in ml for q in('limestone','marble','granite','stone','terra')):s,co=2,(pick([0x9c9a96,0xaaa7a0],bin_) if 'granite' in ml else pick(LIME,bin_))
         elif 'stucco' in ml:s,co=10,0xd9d0bd
         elif 'wood' in ml:s,co=10,pick([0xe5e1d6,0xa9b3ae,0xcbbf9f],bin_)
-        elif ('glass' in ml or 'steel' in ml) and not 0<y<1945:s,co=5,pick(GL,bin_)   # in an old building the steel is the frame, not the skin
+        elif ('glass' in ml or 'steel' in ml) and not 0<y<1945:s,co=5,pick(next(q for u,q in GLASS if (y or 2005)<u),bin_)   # in an old building the steel is the frame, not the skin
         elif 'concrete' in ml:s,co=7,0xb8b2a6
     if o:
         c2=col(o.get('building:colour'));mt=(o.get('building:material') or o.get('building:facade:material') or '').lower()
@@ -62,7 +63,7 @@ def style(p,o,lp,h,fl,bin_):
         else:s=0 if y<1946 else 4
         if c.startswith('L'):s=0 if y<1920 else 8
     if co is None:
-        co=dict([(0,None),(1,None),(2,pick(LIME,bin_)),(3,0xd2ccbc),(4,None),(5,pick(GL,bin_)),(6,pick([0xa9b9c0,0xc8ccca,0x8ea3ad,0xd5d3cb],bin_)),(7,pick([0xb3aca0,0x9d9a94,0xc6c0b4,0x7e7b76],bin_)),(8,pick([0x9b6a54,0xa59a8b,0x8a8379],bin_)),(9,pick([0xb9ab95,0x9c5f4a,0xcfc4ae,0xa38f78],bin_)),(10,0xcfc8ba)])[s]
+        co=dict([(0,None),(1,None),(2,pick(LIME,bin_)),(3,0xd2ccbc),(4,None),(5,pick(next(q for u,q in GLASS if (y or 2005)<u),bin_)),(6,pick([0xa9b9c0,0xc8ccca,0x8ea3ad,0xd5d3cb],bin_)),(7,pick([0xb3aca0,0x9d9a94,0xc6c0b4,0x7e7b76],bin_)),(8,pick([0x9b6a54,0xa59a8b,0x8a8379],bin_)),(9,pick([0xb9ab95,0x9c5f4a,0xcfc4ae,0xa38f78],bin_)),(10,0xcfc8ba)])[s]
         if co is None:
             if s==0:co=pick(RED*2+TAN+LIME[:1] if k!='D' else TAN*2+RED+LIME,bin_)
             elif s==1:co=pick(BRST*2+RED,bin_)

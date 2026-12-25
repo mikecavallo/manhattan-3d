@@ -120,7 +120,7 @@ function onWorker(e) {
     t.roof = m.top; t.near = new THREE.Mesh(geom(m.g, true), t.mat); t.near.castShadow = t.near.receiveShadow = true; t.near.userData.t = t; t.grp.add(t.near); if (t.far) t.far.visible = false; shadowDirty = true;
   } else if (m.t === 'paint') {
     const t = tiles.get(m.k); t.painting = 0; const x = new THREE.Texture(m.bmp); x.flipY = false; x.colorSpace = THREE.SRGBColorSpace; x.anisotropy = m.size > 500 ? 8 : 2; x.needsUpdate = true;
-    x.onUpdate = () => { m.bmp.close && m.bmp.close(); x.onUpdate = null; };
+    x.onUpdate = () => { m.bmp.close && m.bmp.close(); x.onUpdate = null; }; x.addEventListener('dispose', () => m.bmp.close && m.bmp.close()); // also when it is replaced before it was ever drawn
     if (t.gm.map) t.gm.map.dispose(); const first = !t.gm.map; t.gm.map = x; t.gsize = m.size; if (first) t.gm.needsUpdate = true; t.ground.visible = true;
   } else if (m.t === 'detail') { // sharp ground patch under the camera
     const t = tiles.get(m.k); t.detReq = 0; const x = new THREE.Texture(m.bmp); x.flipY = false; x.colorSpace = THREE.SRGBColorSpace; x.anisotropy = 8; x.needsUpdate = true; x.onUpdate = () => { m.bmp.close && m.bmp.close(); x.onUpdate = null; };

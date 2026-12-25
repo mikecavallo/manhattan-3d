@@ -37,14 +37,14 @@ export function makePost(renderer, touch) {
     void main(){vec3 c=g(vec2(0.))*4.+2.*(g(vec2(1.,0.))+g(vec2(-1.,0.))+g(vec2(0.,1.))+g(vec2(0.,-1.)))+g(vec2(1.,1.))+g(vec2(-1.,1.))+g(vec2(1.,-1.))+g(vec2(-1.,-1.));gl_FragColor=vec4(c/16.*k+texture2D(b,u).rgb,1.);}`, { t: { value: null }, b: { value: null }, px: { value: new THREE.Vector2() }, k: { value: 1 } });
 
   // wet streets: march the mirrored ray through the depth picture. The ground writes how wet it is into alpha.
-  const ssrM = mat(`${DEPTH}uniform sampler2D tC;uniform mat4 vm;uniform float time;uniform vec3 hz;
+  const ssrM = mat(`${DEPTH}uniform sampler2D tC;uniform mat4 vm;uniform float time,night;uniform vec3 hz;
     void main(){float w=1.-texture2D(tC,u).a;float d=texture2D(tD,u).x;if(w<.02||d>=.999999){gl_FragColor=vec4(0.);return;}bool wat=w>1.02;if(wat)w=clamp((w-1.)*1.05,0.,1.);
       vec3 p=vp(u),v=normalize(p);float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));float L=length(p);vec2 rp=wat?(vec2(j,fract(j*37.7+.31*gl_FragCoord.y))-.5)*vec2(.030,.10):vec2(0.);vec3 up=normalize((vm*vec4(0.,1.,0.,0.)).xyz);if(wat)up=normalize(up+vec3(rp.x,0.,rp.y));vec3 r=reflect(v,up);float fr=wat?.03+.97*pow(1.-max(dot(-v,up),0.),4.6):.06+.94*pow(1.-max(dot(-v,up),0.),4.);
       float t=(.12+.25*j)*(wat?max(1.,L*.022):1.),gr=wat?1.26:1.2;vec3 c=hz;float hit=0.;vec2 q=u;
       for(int i=0;i<STEPS;i++){vec3 s=p+r*t;if(s.z>-.1)break;q=vec2(s.x/(-s.z*pr.x),s.y/(-s.z*pr.y))*.5+.5;if(q.x<=0.||q.x>=1.||q.y<=0.||q.y>=1.)break;float z=vz(q),dz=-s.z-z;if(dz>0.&&dz<t*(wat?.5:.22)+.6){hit=1.;break;}t*=gr;t+=.05;}
       if(wat){if(hit<.5){gl_FragColor=vec4(0.);return;}vec2 e=smoothstep(vec2(0.),vec2(.07),min(q,1.-q));c=texture2D(tC,clamp(q,.002,.998)).rgb;w*=e.x*max(e.y,.2);fr=min(fr,.92);}
       else if(q.y>=1.||hit>.5||t>40.){vec2 e=smoothstep(vec2(0.),vec2(.08),min(q,1.-q));if(hit>.5)c=mix(hz,texture2D(tC,clamp(q,.002,.998)).rgb,e.x*max(e.y,.35));}
-      gl_FragColor=vec4(min(c,vec3(12.))*fr*w,fr*w);}`, { ...D, tC: { value: null }, vm: { value: new THREE.Matrix4() }, time: U.time, hz: U.horizon }, { STEPS: 26 });
+      gl_FragColor=vec4(min(c,vec3(12.))*fr*w*(wat?1.+1.2*night:1.),fr*w);}`, { ...D, tC: { value: null }, vm: { value: new THREE.Matrix4() }, time: U.time, night: U.night, hz: U.horizon }, { STEPS: 26 });
   const ssrB = mat(`uniform sampler2D t;uniform vec2 px;void main(){vec4 s=vec4(0.);float w=0.;for(int i=-4;i<=4;i++){float k=1.-abs(float(i))*.19;s+=texture2D(t,u+vec2(0.,float(i)*px.y*1.7))*k;s+=texture2D(t,u+vec2(float(i)*px.x*.6,0.))*k*.5;w+=k*1.5;}gl_FragColor=s/w;}`, { t: { value: null }, px: { value: new THREE.Vector2() } });
 
   const outM = mat(`${DEPTH}uniform sampler2D tC,tA,tB,tS;uniform float ex,bk,aoK,dens,grain,time,night,wetK,sharp,low;uniform vec3 fogC,sunC,sunV,upV,dusk;uniform vec2 fogH;

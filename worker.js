@@ -1,6 +1,7 @@
 // Tile worker: downloads data blocks, turns city records into meshes, and paints ground textures.
 import earcut from './lib/earcut.js';
 import { lmOf, fixUp } from './landmarks.js';
+import { planRoof, putRoof } from './rooftops.js';
 import { MON, Kit } from './monuments.js';
 
 const TS = 512, N = 65;                 // tile size in metres, terrain samples per side (8 m)
@@ -13,7 +14,7 @@ self.onmessage = async e => {
     else if (m.t === 'near') buildNear(m);
     else if (m.t === 'paint') paint(m);
     else if (m.t === 'tops') { // roof heights on a 2 m grid, for sight lines and sunlight
-      const t = tiles.get(m.k), a = roofs(buildings(t, true)), o = new Uint16Array(256 * 256); for (let y = 0; y < TS; y++) for (let x = 0; x < TS; x++) { const i = (y >> 1) * 256 + (x >> 1), v = a[y * TS + x]; if (v > o[i]) o[i] = v; }
+      const t = tiles.get(m.k), a = roofs(buildings(t, true, true)), o = new Uint16Array(256 * 256); for (let y = 0; y < TS; y++) for (let x = 0; x < TS; x++) { const i = (y >> 1) * 256 + (x >> 1), v = a[y * TS + x]; if (v > o[i]) o[i] = v; }
       self.postMessage({ t: 'tops', k: m.k, top: o }, [o.buffer]);
     }
     else if (m.t === 'curb') { const g = curbs(tiles.get(m.k)); self.postMessage({ t: 'curb', k: m.k, g }, [g.pos.buffer, g.nor.buffer, g.uv.buffer, g.idx.buffer]); }
@@ -120,7 +121,7 @@ function simplify(P, tol) {           // Douglas-Peucker on a closed ring of [x,
 }
 const area2 = R => { let a = 0; for (let i = 0, j = R.length - 1; i < R.length; j = i++) a += R[j][0] * R[i][1] - R[i][0] * R[j][1]; return a / 2; };
 
-function buildings(t, far) {
+function buildings(t, far, bare) {
   const B = new Buf(), g = t.g;
   for (let b = 0; b < t.b.length; b++) {
     let p = t.off[b], np = g[p++], px = 0, py = 0;
@@ -136,7 +137,9 @@ function buildings(t, far) {
     }
     const big = parts.length > 1, rec = t.b[b], lm = lmOf(rec), mon = lm && MON[rec[0] || -1], e = rec[8] / 10;
     const kit = lm && new Kit(B, b, mon ? mon.at[0] - t.i * TS : rec[16], mon ? mon.at[1] - t.j * TS : rec[17], e, mon ? mon.at[2] : -28.9, far);
+    const lip = far || lm && !lm.plain || rec[7] < 80 ? 0 : LIP; // a waist-high wall around flat roofs, up close only
     if (lm) lm.kit = kit;
+    if (!bare && !mon && (!lm || lm.plain)) { const P = t.rt || (t.rt = []); putRoof(B, b, P[b] || (P[b] = planRoof(parts, rec, b)), far, lip); }
     for (const q of parts) {
       let rings = q.rings;
       if (mon && mon.drop) { let z = -1e9, x = 0, y = 0; for (const v of rings[0]) { z = Math.max(z, v[2] - e); x += v[0]; y += v[1]; } const c = kit.inv(x / rings[0].length, y / rings[0].length), n = mon.drop(z, c[0], c[1], Math.abs(area2(rings[0]))); if (n === true) continue; if (n > 0) for (const v of rings[0]) v[2] = Math.min(v[2], e + n); }
@@ -145,8 +148,9 @@ function buildings(t, far) {
         if (big && a < 30 && q.zt < 60) continue;
         if (!q.s) rings = rings.filter((r, i) => !i || Math.abs(area2(r)) > 60).map(r => simplify(r, q.zt > 120 ? .7 : 1.1));
       }
-      for (const R of rings) wall(B, t, R, b, far, big);
-      roof(B, rings, b, q.s, lm, rec[9]);
+      const low = lip && !q.s && Math.abs(area2(rings[0])) > 20 ? lip : 0;
+      for (const R of rings) { wall(B, t, R, b, far, big, lip); if (low) parapet(B, t, R, b, low); }
+      roof(B, low ? rings.map(R => R.map(v => [v[0], v[1], v[2] - low])) : rings, b, q.s, lm, rec[9]);
       if (lm && !q.s && !far && lm.f[0].kind < 8.5) coping(B, rings[0], b, lm);
     }
     if (mon) mon.make(kit, hAt, t);
@@ -193,13 +197,25 @@ function cornice(B, a, c, nx, ny, L, b, k, e0, e1) {
   for (const s of [0, 1]) { const d = s ? 1 : -1, j = B.c; for (const q of P) B.v(...at(s, q), tx * d, ty * d, 0, -10, .1, b); for (let i = 1; i + 1 < n; i++) s ? B.i.push(j, j + i + 1, j + i) : B.i.push(j, j + i, j + i + 1); }
 }
 
-function wall(B, t, R, b, far, big) {
+const LIP = .95;
+// Inner face and stone coping of the wall that runs around a flat roof.
+function parapet(B, t, R, b, h) {
+  const n = R.length, w = .3, r = t.b[b], cop = r[9] < 5 ? 0xb9b1a2 : 0x8d9091, T = R.map((a, i) => { const c = R[(i + 1) % n], dx = c[0] - a[0], dy = c[1] - a[1], L = Math.hypot(dx, dy) || 1e-6; return [dx / L, dy / L, L]; });
+  const IN = R.map((a, i) => { const p = T[(i - 1 + n) % n], q = T[i], bx = -(p[1] + q[1]), by = p[0] + q[0], k = bx * -q[1] + by * q[0], m = k > .5 ? w / k : w * .7; return [a[0] + bx * m, a[1] + by * m]; });
+  for (let i = 0; i < n; i++) {
+    const a = R[i], j = (i + 1) % n, c = R[j]; if (a[3] < 0 || T[i][2] < .5) continue; const nx = -T[i][1], ny = T[i][0], z = a[2], A = IN[i], C = IN[j];
+    let k = B.v(C[0], C[1], z - h, nx, ny, 0, -105, 0x8f887c, b); B.v(A[0], A[1], z - h, nx, ny, 0, -105, 0x8f887c, b); B.v(A[0], A[1], z, nx, ny, 0, -105, 0x8f887c, b); B.v(C[0], C[1], z, nx, ny, 0, -105, 0x8f887c, b); B.i.push(k, k + 1, k + 2, k, k + 2, k + 3);
+    k = B.v(a[0], a[1], z, 0, 0, 1, -111, cop, b); B.v(c[0], c[1], z, 0, 0, 1, -111, cop, b); B.v(C[0], C[1], z, 0, 0, 1, -111, cop, b); B.v(A[0], A[1], z, 0, 0, 1, -111, cop, b); B.i.push(k, k + 1, k + 2, k, k + 2, k + 3);
+  }
+}
+
+function wall(B, t, R, b, far, big, lip = 0) {
   const F = R.map((a, i) => { const c = R[(i + 1) % R.length], dx = c[0] - a[0], dy = c[1] - a[1], L = Math.hypot(dx, dy); return a[3] >= 0 && L >= .04 && facesStreet(t, a, c, dy / L, -dx / L); });
   const r = t.b[b], lm = lmOf(r), trim = !lm && !far && r[9] < 4 && r[5] > 2 && r[4] < 1945 && r[7] > 85, seed = ((r[0] || b * 7919) * .61803) % 1, ck = (r[9] === 3 ? 1.25 : r[9] === 1 ? .9 : 1) * (.8 + .5 * (seed * 7.7 % 1));
   for (let i = 0; i < R.length; i++) {
     const a = R[i], c = R[(i + 1) % R.length]; if (a[3] < 0) continue;
     const dx = c[0] - a[0], dy = c[1] - a[1], L = Math.hypot(dx, dy); if (L < .04) continue;
-    const base0 = a[3] ? a[3] / 10 : hAt(t, a[0], a[1]) - .6, base1 = a[3] ? a[3] / 10 : hAt(t, c[0], c[1]) - .6;
+    const base0 = a[3] ? a[3] / 10 - lip : hAt(t, a[0], a[1]) - .6, base1 = a[3] ? a[3] / 10 - lip : hAt(t, c[0], c[1]) - .6;
     if (a[2] - base0 < .02 && c[2] - base1 < .02) continue;
     const nx = dy / L, ny = -dx / L;
     let f = F[i] ? -L : a[3] && !big && !lm && t.b[b][9] < 5 ? L + 1e4 : L; // sign and offset tell the shader: street front, lot line, or neither
