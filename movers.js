@@ -20,8 +20,8 @@ export function makeMovers(scene, renderer, touch, max) {
     fragmentShader: `varying vec2 vQ,vK;varying float vD;void main(){float f=vK.y*(1.-smoothstep(70.,260.,vD)*.6);
       if(vK.x<.5){vec2 d=max(abs(vQ)-vec2(.52,.72),0.)/vec2(.48,.28);float a=1.-smoothstep(0.,1.,length(d));gl_FragColor=vec4(0.,0.,0.,a*f);}
       else if(vK.x<1.5){float a=1.-smoothstep(.1,1.,length(vQ));gl_FragColor=vec4(0.,0.,0.,a*a*f);}
-      else if(vK.x<2.5){float t=(1.-vQ.y)*.5;vec2 q=vec2(abs(vQ.x)-.18-.12*t,t);float w=.16+.55*t;float a=exp(-q.x*q.x/(w*w))*smoothstep(0.,.10,t)*(1.-smoothstep(.12,1.,t))*(1.-smoothstep(.8,1.,abs(vQ.x)));gl_FragColor=vec4(vec3(1.,.93,.80)*a*f,0.);}
-      else{float a=pow(max(0.,1.-length(vQ)),1.6);gl_FragColor=vec4(vec3(1.,.07,.03)*a*f,0.);}
+      else if(vK.x<2.5){float t=(1.-vQ.y)*.5;vec2 q=vec2(abs(vQ.x)-.18-.12*t,t);float w=.16+.55*t;float a=exp(-q.x*q.x/(w*w))*smoothstep(0.,.10,t)*(1.-smoothstep(.12,1.,t))*(1.-smoothstep(.8,1.,abs(vQ.x)));gl_FragColor=vec4(vec3(1.,.93,.80)*a*f*.36,0.);}
+      else{float a=pow(max(0.,1.-length(vQ)),1.6);gl_FragColor=vec4(vec3(1.,.07,.03)*a*f*.7,0.);}
       #include <colorspace_fragment>
     }`
   });

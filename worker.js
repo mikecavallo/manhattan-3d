@@ -324,7 +324,7 @@ function curbs(t) {
       let k = 1; for (const c of cross) { const d = Math.hypot(c[0] - p[0], c[1] - p[1]); if (d < 3.4) k = Math.min(k, Math.max(.12, (d - 1.7) / 1.7)); }
       const h = hAt(t, Math.min(TS, Math.max(0, p[0])), Math.min(TS, Math.max(0, p[1]))), s = n; for (let j = 0; j < 5; j++) { const o = prof[j][0], x = p[0] + nrm[i][0] * o, y = p[1] + nrm[i][1] * o; P.push(x, h + (prof[j][1] > 0 ? prof[j][1] * k : prof[j][1]), -y); const a = pn[j]; N.push(nrm[i][0] * a[0], a[1], -nrm[i][1] * a[0]); T.push(x / TS, 1 - y / TS); n++; } return s;
     });
-    for (let i = 0; i < M; i++) { const j = (i + 1) % M; if (edge(D[i], D[j])) continue; const a = row[i], b = row[j]; for (let e = 0; e < 4; e++) sg > 0 ? I.push(a + e, b + e, b + e + 1, a + e, b + e + 1, a + e + 1) : I.push(a + e, b + e + 1, b + e, a + e, a + e + 1, b + e + 1); }
+    for (let i = 0; i < M; i++) { const j = (i + 1) % M; if (edge(D[i], D[j])) continue; const a = row[i], b = row[j]; for (let e = 0; e < 4; e++) sg < 0 ? I.push(a + e, b + e, b + e + 1, a + e, b + e + 1, a + e + 1) : I.push(a + e, b + e + 1, b + e, a + e, a + e + 1, b + e + 1); }
   });
   return { pos: new Float32Array(P), nor: new Float32Array(N), uv: new Float32Array(T), idx: new Uint32Array(I) };
 }

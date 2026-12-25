@@ -53,7 +53,7 @@ export function makeCars(scene, movers, touch) {
             clearcoatRadiance=street(clearcoatRadiance,wr,.02);
             #endif
             }`)
-          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=cLamp.x*vec3(1.,.95,.86)*(.35+7.*night)+cLamp.y*vec3(1.,.035,.02)*(.03+1.5*night+(3.+3.*night)*vS.y);');
+          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=cLamp.x*vec3(1.,.95,.86)*(.35+7.*night)*(1.-.93*vS.z)+cLamp.y*vec3(1.,.035,.02)*(.03+(1.5*night+(3.+3.*night)*vS.y)*(1.-vS.z));');
         if (T[i].bus) s.fragmentShader = '#define BUS\n' + s.fragmentShader;
       });
       return m;
@@ -86,13 +86,13 @@ export function makeCars(scene, movers, touch) {
       return { t, c, v, cab, len: T[t].len || 4.6 };
     },
     begin(cam) { view = cam; if (!kit) return; for (const a of kit.ms) for (const o of a) o.count = 0; kit.roof.count = 0; const e = cam.matrixWorld.elements; view.f = [-e[8], -e[9], -e[10]]; view.k = Math.cos(Math.min(1.5, Math.atan(Math.hypot(1, cam.aspect) * Math.tan(cam.fov * Math.PI / 360)) + .1)); kit.lm.emissiveIntensity = .2 + 2.2 * U.night.value; },
-    // c: { t, c, cab, x, y, h, spin, turn, brake }
+    // c: { t, c, cab, x, y, h, spin, turn, brake, off } (off: parked, lights out)
     add(c, height) {
       if (!kit) return; const t = T[c.t], hx = Math.cos(c.h), hy = Math.sin(c.h), f = t.wb[1][0] * t.s[2], b = t.wb[0][0] * t.s[2], zf = height(c.x + hx * f, c.y + hy * f), zr = height(c.x + hx * b, c.y + hy * b), p = Math.atan2(zf - zr, f - b), z = zr - (zf - zr) / (f - b) * b, cp = view.position;
       const X = c.x - cp.x, Y = z + 1 - cp.y, Z = -c.y - cp.z, D = Math.hypot(X, Y, Z), n0 = U.night.value;
       E.set(-p + (c.brake || 0) * .012, c.h + Math.PI / 2, 0); Q.setFromEuler(E); M.compose(v.set(c.x, z, -c.y), Q, s.set(...t.s)); col.set(c.c);
-      if (D < 260) { movers.mark(M, 0, .72, t.w * .5 + .32, t.len * .5 + .35, 0, .025); if (n0 > .05) { movers.mark(M, 2, .26 * n0, 2.8, 5.4, t.len * .5 + 4.7, .035); movers.mark(M, 3, (.03 + .07 * (c.brake || 0)) * n0, 1.2, 1.7, -t.len * .5 - .7, .035); } }
-      const put = o => { if (o.count >= o.cap) return; const n = o.count++, g = o.geometry.attributes; M.toArray(o.instanceMatrix.array, n * 16); if (g.iC) { g.iC.setXYZ(n, col.r, col.g, col.b); g.iS.setXYZW(n, (c.spin || 0) / t.r, c.turn || 0, c.brake || 0, 0); } };
+      if (D < 260) { movers.mark(M, 0, .72, t.w * .5 + .32, t.len * .5 + .35, 0, .025); if (n0 > .05 && !c.off) { movers.mark(M, 2, .26 * n0, 2.8, 5.4, t.len * .5 + 4.7, .035); movers.mark(M, 3, (.03 + .07 * (c.brake || 0)) * n0, 1.2, 1.7, -t.len * .5 - .7, .035); } }
+      const put = o => { if (o.count >= o.cap) return; const n = o.count++, g = o.geometry.attributes; M.toArray(o.instanceMatrix.array, n * 16); if (g.iC) { g.iC.setXYZ(n, col.r, col.g, col.b); g.iS.setXYZW(n, (c.spin || 0) / t.r, c.turn || 0, c.brake || 0, c.off || 0); } };
       const K = kit.ms[c.t]; if (D < movers.reach) put(K[2]); if (D > 9 && (X * view.f[0] + Y * view.f[1] + Z * view.f[2]) / D < view.k) return;
       put(K[D < (touch ? 16 : HI) && K[0].count < K[0].cap ? 0 : 1]);
       if (c.cab && D < 140 && kit.roof.count < cap) { const l = v.set(0, t.h / t.s[1] - .035, t.g ? -.15 : -.25).applyMatrix4(M); M.setPosition(l); const a = M.elements; for (let i = 0; i < 3; i++) { const k = 1 / t.s[i]; a[i * 4] *= k; a[i * 4 + 1] *= k; a[i * 4 + 2] *= k; } M.toArray(kit.roof.instanceMatrix.array, kit.roof.count++ * 16); }
@@ -100,7 +100,7 @@ export function makeCars(scene, movers, touch) {
     park(L, height) {
       if (!kit) return; for (const o of kit.st) if (o) o.count = 0;
       for (const c of L) { const o = kit.st[c.t], t = T[c.t]; if (!o || o.count >= o.cap) continue; const n = o.count++, hx = Math.cos(c.h), hy = Math.sin(c.h), zf = height(c.x + hx * 1.4, c.y + hy * 1.4), zr = height(c.x - hx * 1.4, c.y - hy * 1.4);
-        E.set(-Math.atan2(zf - zr, 2.8), c.h + Math.PI / 2, 0); M.compose(v.set(c.x, (zf + zr) / 2, -c.y), Q.setFromEuler(E), s.set(...t.s)); o.setMatrixAt(n, M); col.set(c.c); const g = o.geometry.attributes; g.iC.setXYZ(n, col.r, col.g, col.b); g.iS.setXYZW(n, c.spin, c.turn, 0, 0); }
+        E.set(-Math.atan2(zf - zr, 2.8), c.h + Math.PI / 2, 0); M.compose(v.set(c.x, (zf + zr) / 2, -c.y), Q.setFromEuler(E), s.set(...t.s)); o.setMatrixAt(n, M); col.set(c.c); const g = o.geometry.attributes; g.iC.setXYZ(n, col.r, col.g, col.b); g.iS.setXYZW(n, c.spin, c.turn, 0, 1); }
       for (const o of kit.st) if (o) { o.visible = o.count > 0; o.instanceMatrix.needsUpdate = o.geometry.attributes.iC.needsUpdate = o.geometry.attributes.iS.needsUpdate = true; }
     },
     end() { if (!kit) return; for (const a of kit.ms) for (const o of a) { o.visible = o.count > 0; if (!o.visible) continue; o.instanceMatrix.needsUpdate = true; const g = o.geometry.attributes; if (g.iC) g.iC.needsUpdate = g.iS.needsUpdate = true; } kit.roof.visible = kit.roof.count > 0; kit.roof.instanceMatrix.needsUpdate = true; }

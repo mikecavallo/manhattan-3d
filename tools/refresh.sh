@@ -11,4 +11,7 @@ for i in 12 13 19; do python3 "$T/gmlparse.py" $i; done
 for s in img terrain chm bld ground places pack ortho finish ghosts times_square ads walls; do echo "== $s"; python3 "$T/$s.py"; done
 python3 "$T/west.py" "$T/../data/west.json" "$T/../data/bridges.json" "$T/../data/b"
 python3 "$T/facts.py" get; python3 "$T/facts.py"   # owners, sales, rents, violations. Fine to run alone, monthly
+python3 "$T/towers.py" get; python3 "$T/towers.py"; python3 "$T/years.py"; python3 "$T/walltone.py"   # towers and years the footprint file missed, then wall repairs
+python3 "$T/curbside.py" get; python3 "$T/curbside.py"; python3 "$T/layers.py"; python3 "$T/viewmap.py"
+[ -d "$T/../data/around" ] || { python3 "$T/surround.py" get; python3 "$T/surround.py"; }
 # To refresh only the shops, in a work folder that already holds a full build: places.py get, places.py, restock.py

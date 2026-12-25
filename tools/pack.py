@@ -44,7 +44,7 @@ def style(p,o,lp,h,fl,bin_):
         elif any(q in ml for q in('limestone','marble','granite','stone','terra')):s,co=2,(pick([0x9c9a96,0xaaa7a0],bin_) if 'granite' in ml else pick(LIME,bin_))
         elif 'stucco' in ml:s,co=10,0xd9d0bd
         elif 'wood' in ml:s,co=10,pick([0xe5e1d6,0xa9b3ae,0xcbbf9f],bin_)
-        elif 'glass' in ml or 'steel' in ml:s,co=5,pick(GL,bin_)
+        elif ('glass' in ml or 'steel' in ml) and not 0<y<1945:s,co=5,pick(GL,bin_)   # in an old building the steel is the frame, not the skin
         elif 'concrete' in ml:s,co=7,0xb8b2a6
     if o:
         c2=col(o.get('building:colour'));mt=(o.get('building:material') or o.get('building:facade:material') or '').lower()

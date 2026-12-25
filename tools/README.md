@@ -25,6 +25,13 @@ pip install numpy scipy shapely pyproj requests duckdb osmium rasterio pillow
 | `ghosts.py` | building footprints | stops drawing shops whose building no longer exists |
 | `west.py` | OpenStreetMap | the High Line deck, paths, beds and columns, and the rail yard tracks (`west.json`) |
 | `facts.py` | NYC Finance, ACRIS, HPD, DOB, 311, DHCR, StreetEasy | the building records (`f/`, `facts.json`): owner, sales, rent, upkeep. Needs `pdftotext`. Run `facts.py get` first |
+| `towers.py` | DOB new-building filings, the property file | redraws towers whose height the city file never updated (105 buildings). Run `towers.py get` first |
+| `years.py` | the same, plus landmark records | settles the year built where two city files disagree. Run it after `towers.py` |
+| `walltone.py` | none | gives 206 prewar buildings drawn as glass their stone and brick back, and turns 16 pink walls to brick. Run it after `years.py` |
+| `curbside.py` | parking signs (`nfid-uabd`), shed permits (`rbx6-tga4`) | parking spots (`st/`) and sidewalk sheds (`sheds.json`). Run `curbside.py get` first |
+| `layers.py` | the building records | the columns behind the map layers (`layers.json`) |
+| `viewmap.py` | the packed tiles | `water.png`, which tells the window view what is a river and what is the park |
+| `surround.py` | USGS National Map photos, Census water outlines | New Jersey, Brooklyn, Queens and the Bronx (`around/`). Run `surround.py get` first |
 
 `bld.py` has a short list of hand fixes (`FIXH`, the Vessel) for wrong heights in the city file.
 

@@ -1,10 +1,10 @@
 # Manhattan in 3D
 
-All of Manhattan in a browser tab. 45,600 buildings at their surveyed positions and heights, the real street grid, the parks, the bridges, and about 41,000 named shops and businesses. Fly over it, drop to the sidewalk, and walk.
+All of Manhattan in a browser tab. 45,600 buildings at their surveyed positions and heights, the real street grid, the parks, the bridges, and about 41,000 named shops and businesses. Fly over it, drop to the sidewalk and walk, or stand at any window and see what it looks out on.
 
-![Hudson Yards from the air: the rail yard full of trains, the Vessel, and the High Line](docs/hudson-yards.jpg)
+![Lower Manhattan from over the Hudson, with the evening sun on the towers](docs/skyline.jpg)
 
-**[Open it in your browser](https://mikecavallo.github.io/manhattan-3d/)**
+**[Open it in your browser](https://mikecavallo.github.io/manhattan-3d/)**, **[take the 90-second tour](https://mikecavallo.github.io/manhattan-3d/?tour)**, or read **[what it is for](https://mikecavallo.github.io/manhattan-3d/product.html)**.
 
 No accounts, no API keys, no build step. It is plain JavaScript, WebGL, and a folder of data.
 
@@ -83,13 +83,45 @@ Click any building for its record. 45,100 buildings have one.
 
 People who own a one to three family home are shown as "A private individual". Records lag real life and can be wrong. This is not an appraisal, legal advice, or a tenant screening tool.
 
+## Look out a window
+
+Open a building, press **See the view from inside**, and pick a floor. You stand at that window. What blocks the view there blocks it here, because the buildings outside have their surveyed heights.
+
+![The view from a high floor on Central Park West with the sun report](docs/window.jpg)
+
+It works out how many hours of direct sun the window gets in winter, spring and summer, and what you can see from it. **Make a one-page report** turns it into a sheet you can print or save as a PDF.
+
+## Color the map
+
+**Map layers** paints every building by one thing: average rent, open violations, age, years since the last sale, unused building rights, or empty storefronts. Drag the range and everything outside it goes gray. An owner with several buildings can be shown on the map as a whole.
+
+![The East Village colored by estimated rent](docs/layer.jpg)
+
+**Save** a building to put it on your shortlist, then compare them side by side.
+
+## Share it, or put it on your page
+
+**Share** copies a link to the exact view: spot, direction, hour, season, building and layer. You can add a headline and a contact line, which show on the view for whoever opens it and are stored only in the link. It also gives you a line of HTML for your own site:
+
+```html
+<iframe src="https://mikecavallo.github.io/manhattan-3d/?embed=1#at=m~-1500~-5550~2800~1.02~0.092" width="100%" height="480"></iframe>
+```
+
 ## What you will see
 
 ### Street level
 
-Walls are drawn per pixel, with recessed windows, sills, air conditioners and lit rooms behind the glass. Brownstones get stoops and tenements get fire escapes. Cars, cabs and buses follow the direction of each street, and brake for you. People walk, stand around, talk and text.
+Walls are drawn per pixel, with recessed windows, sills, air conditioners and lit rooms behind the glass. Shop windows open into a room that fits the trade. Brownstones get stoops and tenements get fire escapes. Cars, cabs and buses follow the direction of each street, and brake for you. Cars park where the city's parking signs allow it. Sidewalk sheds stand where there is a permit for one. People walk, stand around, talk and text.
 
-![An avenue in Midtown South with storefronts, pedestrians and traffic](docs/avenue.jpg)
+![A tree-lined street in the West Village with shops and people](docs/street.jpg)
+
+### Weather, seasons and light
+
+Pick the season, the weather and the hour, or press **Right now** for New York as it is this minute.
+
+| | |
+| --- | --- |
+| ![Rain at night on a downtown street](docs/rain.jpg) | ![Snow on a side street](docs/snow.jpg) |
 
 ### Shops with their own signs
 
@@ -117,7 +149,7 @@ It bends around the West Side Yard, where 169 commuter rail cars are parked on t
 
 Trees come from the city tree census and a one-meter canopy map, so Central Park has its real clearings, paths, roads and ponds.
 
-![Central Park from the south](docs/central-park.jpg)
+![Central Park in fall color](docs/park.jpg)
 
 ### Landmarks
 
@@ -155,9 +187,11 @@ The hidden check is the fair one for shops no inspector has visited. It is also 
 
 **Generated.** Every other facade. Material, window size, floor height and style come from the building's recorded age, use, class and floor count. The result is typical of that kind of building. It is not a copy of that building's front.
 
-**Made up.** People, traffic, plants on the High Line, the ads in Times Square, which trains are parked, and what you see through the windows.
+**Redrawn from permits.** 105 towers. The city's height file still had the old low buildings on those sites, so they are plain shapes with the height, floors and floor area from their Department of Buildings filings.
 
-Buildings across the rivers are plain blocks, there to fill the horizon.
+**Made up.** People, traffic, which cars are parked, boats, plants on the High Line, the ads in Times Square, which trains are in the yard, and what you see through the windows.
+
+New Jersey, Brooklyn, Queens and the Bronx are aerial photos with simple blocks on them, there to fill the horizon.
 
 ## How it works
 
@@ -173,12 +207,22 @@ monuments.js     hand-built landmark geometry
 kit.js           modeling helpers for monuments.js
 times.js         Times Square screens, ads and tickers
 west.js          the High Line and the rail yard
+street.js        trees, parked cars, tree pits and sidewalk sheds near you
+window.js        the view from a window and its hours of sun
+report.js        the one-page window sheet
+layers.js        map layers, owner portfolios, shortlist, share links
+tour.js          the guided tour
+weather.js       rain, snow, fog and seasons
+around.js        New Jersey and the other boroughs
+boats.js         ferries, tugs and sails
+post.js          ambient shade, reflections, bloom, color
+product.html     what it is for, in one page
 records.js       the building card: rent, owner, prices, upkeep
 cars.js          vehicles
 people.js        pedestrians and how they move
 movers.js        shadows and loading shared by cars.js and people.js
 lib/             three.js, earcut, fonts
-data/            everything the page loads (about 90 MB, fetched as you move)
+data/            everything the page loads (about 98 MB, fetched as you move)
 tools/           the scripts that make data/
 ```
 
@@ -227,9 +271,12 @@ The building records age fastest, and refreshing them does not touch the 3D data
 | Business licenses, inspections, storefront registry | [NYC Open Data](https://opendata.cityofnewyork.us): DCWP, Finance | NYC Open Data terms |
 | Bank branches | [FDIC BankFind](https://banks.data.fdic.gov) | Public domain |
 | Places | [Overture Maps Foundation](https://overturemaps.org) | CDLA Permissive 2.0 and source terms |
+| Parking signs, sidewalk shed permits, new building filings | [NYC Open Data](https://opendata.cityofnewyork.us): DOT, DOB | NYC Open Data terms |
+| Photos and shoreline across the rivers | [USGS National Map](https://www.usgs.gov/programs/national-geospatial-program/national-map), US Census TIGER | Public domain |
+| Live weather | [National Weather Service](https://www.weather.gov) | Public domain |
 | Subway entrances | MTA | MTA open data terms |
 | Tree canopy heights | Meta and World Resources Institute | CC BY 4.0 |
-| Brick, stone and concrete textures | [Poly Haven](https://polyhaven.com) | CC0 |
+| Brick, stone, concrete, asphalt and grass textures | [Poly Haven](https://polyhaven.com) | CC0 |
 | People | [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) | [MIT](data/people/LICENSE.txt) |
 | Vehicles | [Open Robotics](https://app.gazebosim.org/openrobotics/fuel/models) | CC0 |
 | Photos in the Times Square ads | [Lorem Picsum](https://picsum.photos) and Unsplash photographers | Unsplash license |

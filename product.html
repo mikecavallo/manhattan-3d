@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Show the view before the showing</title>
+<meta name="description" content="Manhattan in 3D: every building on the island at its surveyed height, with the view from any window, hours of direct sun, owner, sales, violations and rent. In a browser, by link or on your own page.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta property="og:title" content="Manhattan in 3D: show the view before the showing">
+<meta property="og:description" content="The view and the sunlight from any window in Manhattan, a file on every building, and 31,200 named storefronts. Runs in a browser.">
+<meta property="og:image" content="https://mikecavallo.github.io/manhattan-3d/docs/skyline.jpg">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://mikecavallo.github.io/manhattan-3d/product.html">
+<link rel="icon" href="docs/icon.svg" type="image/svg+xml">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Manhattan in 3D","url":"https://mikecavallo.github.io/manhattan-3d/","applicationCategory":"BusinessApplication","operatingSystem":"Any, in a web browser","description":"Every building in Manhattan at its surveyed height, with the view and hours of sun from any window, a record on each building and named storefronts.","screenshot":"https://mikecavallo.github.io/manhattan-3d/docs/skyline.jpg","areaServed":"Manhattan, New York City"}</script>
+<style>
+:root{--blk:#121314;--ink:#121314;--bg:#fff;--soft:#5a5f64;--line:#d9dbdd;--org:#ff6a13;--grn:#00694a;--f:"Helvetica Neue",Helvetica,Arial,sans-serif;color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 var(--f);overflow-x:clip}
+img,video{display:block;width:100%;height:auto}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--org);outline-offset:3px}
+.w{max-width:1240px;margin:auto;padding-inline:max(5vw,18px)}
+.bar{position:sticky;top:0;z-index:5;background:var(--blk);color:#fff;border-top:5px solid #fff;box-shadow:inset 0 3px 0 var(--blk)}
+.bar .w{display:flex;align-items:center;gap:22px;min-height:60px}
+.bar b{font-size:20px;margin-right:auto;white-space:nowrap}
+.bar a{text-decoration:none;font-size:15px}.bar a:hover{text-decoration:underline}
+.btn{display:inline-flex;align-items:center;min-height:50px;padding:0 20px;background:var(--org);color:#121314!important;font-weight:700;text-decoration:none;border:0;font-size:17px;font-family:inherit;cursor:pointer}
+.btn:hover{background:#ff8a45}.btn.alt{background:#fff;color:#121314!important}.btn.alt:hover{background:#e6e7e8}.bar .btn{min-height:44px;padding:0 16px;font-size:15px}
+.hero{position:relative;background:var(--blk);color:#fff}
+.hero video,.hero img{width:100%;height:min(82vh,900px);object-fit:cover}
+.sign{position:absolute;left:max(5vw,18px,calc((100vw - 1240px)/2 + 5vw));bottom:clamp(18px,5vh,56px);width:min(560px,calc(100vw - 36px));background:var(--blk);border-top:7px solid #fff;box-shadow:inset 0 4px 0 var(--blk);padding:24px 26px 26px}
+h1{font-size:clamp(34px,4.4vw,54px);line-height:1.03;margin:0 0 12px;letter-spacing:-.02em;text-wrap:balance}
+.sign p{margin:0 0 20px;color:#d6d9db}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+h2{font-size:clamp(28px,3.4vw,44px);line-height:1.06;letter-spacing:-.02em;margin:0 0 14px;text-wrap:balance}
+h3{font-size:20px;margin:0 0 6px;line-height:1.2}
+section{padding-block:clamp(44px,7vw,96px)}
+.nums{background:var(--grn);color:#fff;padding-block:clamp(28px,4vw,48px)}
+.nums dl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px;margin-block:0}
+.nums dt{font-size:clamp(30px,4vw,52px);font-weight:700;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}.nums dd{margin:8px 0 0;font-size:16px}
+.f{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);gap:clamp(22px,4vw,60px);align-items:center;margin-bottom:clamp(44px,7vw,100px)}
+.f:last-child{margin-bottom:0}.f.r{grid-template-columns:minmax(0,8fr) minmax(0,5fr)}.f.r .t{order:2}.f p{margin:0 0 12px;max-width:34em}.f ul{margin:0;padding:0;list-style:none}.f li{padding:9px 0;border-top:1px solid var(--line)}
+.f a.go{font-weight:700}
+.dark{background:var(--blk);color:#fff}.dark p{color:#d6d9db}
+.g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}.g figure{margin:0;position:relative}.g img{aspect-ratio:16/10;object-fit:cover}
+.g figcaption{position:absolute;left:10px;bottom:10px;background:var(--grn);color:#fff;border:2px solid #fff;border-radius:4px;padding:4px 10px 3px;font-weight:700;font-size:15px;line-height:1.2}
+.g .big{grid-column:span 2;grid-row:span 2}.g .big img{height:100%}
+.emb{position:relative;aspect-ratio:16/9;background:#000;margin-top:26px}.emb iframe,.emb img{position:absolute;inset:0;width:100%;height:100%;border:0;object-fit:cover}.emb .btn{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);white-space:nowrap}
+pre{margin:0;padding:16px;background:#fff;color:#121314;overflow-x:auto;font:15px/1.5 ui-monospace,Menlo,Consolas,monospace}
+.who{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:26px 30px;margin-top:30px}.who div{border-top:5px solid var(--ink);padding-top:14px}.who p{margin:0}
+.bars{margin:26px 0 0;display:grid;gap:16px}.bars div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:end}.bars i{grid-column:1/-1;height:14px;background:var(--line);position:relative}.bars i::after{content:"";position:absolute;inset:0 auto 0 0;width:var(--v);background:var(--grn)}.bars b{font-size:22px;line-height:1;font-variant-numeric:tabular-nums}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(26px,5vw,70px)}
+.two p{max-width:36em}
+footer{background:var(--blk);color:#b9bdc1;padding-block:44px;font-size:15px}footer p{max-width:62em;margin:0 0 12px}
+@media(max-width:860px){.f,.f.r{grid-template-columns:minmax(0,1fr)}.f.r .t{order:0}.nums dl,.who,.two{grid-template-columns:repeat(2,minmax(0,1fr))}.two{grid-template-columns:minmax(0,1fr)}.bar a:not(.btn){display:none}.hero video,.hero img{height:56vw;min-height:280px}.sign{position:static;width:auto;padding:22px max(5vw,18px) 28px}.g{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:460px){.who{grid-template-columns:minmax(0,1fr)}.bar .w{gap:10px}.bar b{font-size:18px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header class="bar"><div class="w"><b>Manhattan in 3D</b><a href="#window">Window views</a><a href="#files">Building files</a><a href="#embed">On your site</a><a href="#accuracy">Accuracy</a><a class="btn" href="./">Open the map</a></div></header>
+
+<div class="hero">
+  <video id="film" poster="docs/skyline.jpg" muted loop playsinline preload="none" aria-label="A flight over Lower Manhattan, a walk through Times Square, the view from an apartment window and the map colored by rent"><source src="docs/tour.mp4" type="video/mp4"></video>
+  <div class="sign">
+    <h1>Show the view before the showing</h1>
+    <p>Pick any building in Manhattan, pick a floor, and look out the window. See how many hours of sun it gets. Then send the link.</p>
+    <div class="row"><a class="btn" href="./">Open the map</a><a class="btn alt" href="./?tour">Take the 90-second tour</a></div>
+  </div>
+</div>
+
+<div class="nums"><dl class="w">
+  <div><dt>45,600</dt><dd>buildings at their surveyed place and height</dd></div>
+  <div><dt>45,100</dt><dd>building files with owner, sales, taxes and violations</dd></div>
+  <div><dt>31,200</dt><dd>storefronts with the shop's name on the sign</dd></div>
+  <div><dt>0</dt><dd>apps to install or accounts to open</dd></div>
+</dl></div>
+
+<section><div class="w">
+  <div class="f" id="window"><div class="t">
+    <h2>The view and the light, floor by floor</h2>
+    <p>Stand at a window on the 4th floor, then the 14th. The buildings across the street are the real ones, at their real heights, so what they block here they block in life.</p>
+    <ul><li>Hours of direct sun in winter, spring and summer</li><li>Drag the clock and watch the shadow cross the room</li><li>What you can see from there: rivers, parks, landmarks</li><li>A one-page sheet to print or save as a PDF</li></ul>
+    <p style="margin-top:16px"><a class="go" href="./">Pick a building and try it</a></p></div>
+    <img src="docs/window.jpg" alt="The view from a high window on Central Park West with the sun report beside it" width="1600" height="900" loading="lazy">
+  </div>
+  <div class="f r" id="files"><div class="t">
+    <h2>A file on every building</h2>
+    <p>One tap opens what is usually spread over a dozen city websites.</p>
+    <ul><li>Owner, last sale, apartment sales and the property tax</li><li>Estimated average rent, with the range it is likely to fall in</li><li>Open violations, a year of heat, noise and pest complaints, bedbug filings</li><li>How long the sidewalk shed has been up</li><li>Rent-stabilized homes, flood zone, energy grade, unused building rights</li></ul></div>
+    <img src="docs/file.jpg" alt="A building's file open beside the building, with its height, year, architect and records" width="1600" height="900" loading="lazy">
+  </div>
+  <div class="f"><div class="t">
+    <h2>Color the whole island by one question</h2>
+    <p>Where are rents under $3,500? Who has not sold in thirty years? Which blocks have empty storefronts, or room to build higher? Set the range and everything else goes gray.</p>
+    <p>Save the buildings you like, put them side by side, and send the list as a link.</p></div>
+    <img src="docs/layer.jpg" alt="The East Village with every building colored by its estimated rent" width="1600" height="900" loading="lazy">
+  </div>
+</div></section>
+
+<section class="dark" style="padding-bottom:0"><div class="w" style="margin-bottom:34px"><h2>Then go downstairs and walk the block</h2>
+  <p style="max-width:40em">Real storefronts, street trees from the city's tree census, parked cars where the signs allow parking. Any season, any hour, or the weather outside right now.</p></div>
+  <div class="g">
+    <figure class="big"><img src="docs/street.jpg" alt="A tree-lined West Village street with people, a taxi and shops" loading="lazy"><figcaption>West Village</figcaption></figure>
+    <figure><img src="docs/times-square.jpg" alt="Times Square at night with lit screens" loading="lazy"><figcaption>Times Square</figcaption></figure>
+    <figure><img src="docs/rain.jpg" alt="A wet street at night with reflections" loading="lazy"><figcaption>Rain</figcaption></figure>
+    <figure><img src="docs/park.jpg" alt="Central Park in fall color" loading="lazy"><figcaption>Central Park, fall</figcaption></figure>
+    <figure><img src="docs/snow.jpg" alt="A side street in snow" loading="lazy"><figcaption>Snow</figcaption></figure>
+    <figure><img src="docs/high-line.jpg" alt="Walking the High Line" loading="lazy"><figcaption>The High Line</figcaption></figure>
+  </div>
+</section>
+
+<section class="dark" id="embed"><div class="w">
+  <h2>Put it on the listing</h2>
+  <p style="max-width:40em">Every view has its own link, and every link can sit inside your own page. Find the spot, press Share, type the apartment and your phone number, and copy one line. Whoever opens it sees the view with your listing on it.</p>
+  <pre>&lt;iframe src="https://mikecavallo.github.io/manhattan-3d/?embed=1#at=m~-1500~-5550~2800~1.02~0.092" width="100%" height="480"&gt;&lt;/iframe&gt;</pre>
+  <p style="margin:0 0 22px"><a class="btn" href="./#window=0_1~1028714~20~368.7~836.7~0.876~-0.481&amp;hour=15.2&amp;n=Sample%20listing%3A%20floor%2020%20on%20Central%20Park%20West&amp;by=Your%20name%2C%20212-555-0142%2C%20you%40example.com">Open a sample listing</a></p>
+  <div class="emb" id="emb"><img src="docs/skyline.jpg" alt="" loading="lazy"><button class="btn" id="load" type="button">Load a live one here</button></div>
+</div></section>
+
+<section><div class="w">
+  <h2>Who gets the most out of it</h2>
+  <div class="who">
+    <div><h3>Rental and sales agents</h3><p>Answer "what does it look out on?" before the first visit, with your name and number on the view.</p></div>
+    <div><h3>Owners and developers</h3><p>Show views from floors that are not built or not vacant yet. See who owns the block and what is still allowed on it.</p></div>
+    <div><h3>Retail leasing</h3><p>Walk the block with its real neighbors on the signs, and find the 3,000 storefronts the city lists as empty.</p></div>
+    <div><h3>Renters and buyers</h3><p>Check the sun, the scaffolding, the bedbugs and the landlord before you sign.</p></div>
+  </div>
+</div></section>
+
+<section id="accuracy" style="background:#eef0f1"><div class="w two">
+  <div><h2>What to trust, and how far</h2>
+    <p><b>Measured:</b> footprints, heights, roof shapes, streets, parks, trees and terrain, from city surveys. That is why the views and the shadows hold up.</p>
+    <p><b>On record:</b> owners, sales, taxes, violations, permits and shops, from city, state and federal files downloaded in December 2026. Records lag real life, and shops open and close every week.</p>
+    <p><b>Estimated:</b> average rent per building. It is our model, not an appraisal and not an asking price.</p>
+    <p><b>Drawn:</b> most facades, everything behind the glass, people and traffic. They are typical of the building's age and use, not photographs of it. 105 new towers are plain shapes taken from their building permits.</p></div>
+  <div><h3>Checked against city records</h3><div class="bars">
+    <div><span>Buildings with an occupied storefront that show one</span><b>99.8%</b><i style="--v:99.8%"></i></div>
+    <div><span>Inspected restaurants named in the right building</span><b>93%</b><i style="--v:93%"></i></div>
+    <div><span>Rent estimates within 22% of the published figure, on buildings held back for testing</span><b>80%</b><i style="--v:80%"></i></div>
+    <div><span>Shops inspectors found open in 2026, named in the right building</span><b>80%</b><i style="--v:80%"></i></div>
+    <div><span>Occupied storefronts with a name on the sign, at most</span><b>75%</b><i style="--v:75%"></i></div>
+  </div><p style="margin-top:20px">Spot a mistake? Every building file has a link to report it.</p></div>
+</div></section>
+
+<section class="nums" style="padding-block:clamp(44px,6vw,84px)"><div class="w"><h2>Go stand at a window</h2><p style="max-width:38em;margin:0 0 22px">It loads in the browser on a computer or a phone. A computer with a graphics card gets the best picture.</p><div class="row"><a class="btn" href="./">Open the map</a><a class="btn alt" href="https://github.com/mikecavallo/manhattan-3d/issues/new?title=Question%20about%20Manhattan%20in%203D">Ask about using it</a></div></div></section>
+
+<footer><div class="w">
+  <p>Built from NYC Open Data, the Department of Finance, HPD, DOB, the Rent Guidelines Board, New York State licenses, the USGS, the MTA, Overture Maps and © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Neighborhood asking rents by StreetEasy. <a href="https://github.com/mikecavallo/manhattan-3d#sources-and-licenses">Every source and its terms</a>.</p>
+  <p>Shop names and logos belong to their owners and appear only on the stores they belong to. None of these companies, and no city agency, is involved in or endorses this project. The ads in Times Square are invented. Nothing here is an appraisal, legal advice or a tenant screening report.</p>
+</div></footer>
+<script>
+{ const v = document.getElementById('film'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+  if (!calm) { v.preload = 'auto'; v.play().catch(() => { v.controls = true; }); } else v.controls = true;
+  document.getElementById('load').onclick = () => { const f = document.createElement('iframe'); f.src = './?embed=1#at=m~-1500~-5550~2800~1.02~0.092'; f.title = 'Manhattan in 3D'; f.allow = 'fullscreen'; document.getElementById('emb').replaceChildren(f); }; }
+</script>
+</body>
+</html>
