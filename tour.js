@@ -25,7 +25,7 @@ export function makeTour(A) {
     if (s.fly) put(s, 0);
     if (s.walk) { const [x, y] = LL(s.walk[0], s.walk[1]); A.stand(x, y, s.walk[2] * Math.PI / 180); }
     if (s.deck) { A.stand(s.deck[0], s.deck[1], s.deck[2], true); for (let k = 0; k < 40 && !A.onDeck(s.deck[0], s.deck[1]); k++) await A.sleep(120); if (me !== tok) return; A.stand(s.deck[0], s.deck[1], s.deck[2], true); }
-    if (s.window) { const w = find(s.window[0], s.window[1]); if (w) { await A.openWindow(w[0], w[1], { f: Math.max(2, Math.round(A.floorsOf(w[0].b[w[1]]) * s.window[2])) }); for (let k = 0; k < 40 && rig.tw; k++) await A.sleep(80); } if (me !== tok) return; }
+    if (s.window) { const w = find(s.window[0], s.window[1]); if (w) { await A.openWindow(w[0], w[1], { f: Math.max(2, Math.round(A.floorsOf(w[0].b[w[1]]) * s.window[2])) }); for (let k = 0; k < 90 && rig.tw; k++) await A.sleep(80); } if (me !== tok) return; }
     if (s.layer) A.lay.setLayer(s.layer);
     $('tourt').textContent = s.t; $('tourp').textContent = s.p; $('tourb').hidden = !i; $('tourn').textContent = s.last ? 'Start exploring' : 'Next'; $('tourx').hidden = !!s.last; [...$('tourk').children].forEach((e, k) => e.className = k < i ? 'on' : k === i ? 'now' : '');
     await A.settle(calm ? 200 : 700, !!s.walk); if (me !== tok) return; el.classList.remove('dark'); wait = 0;
