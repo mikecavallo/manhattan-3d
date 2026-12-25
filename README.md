@@ -121,6 +121,8 @@ With a list of listings, use **[the link maker](https://mikecavallo.github.io/ma
 
 Two things to check before you send one. Apartment numbers do not always match the floor. And the link opens on the side of the building with the most open view, which may not be that apartment's side.
 
+A link does not wait for the whole island. It loads the blocks around its own building first, far enough out that the sun hours are right, and opens. On a 10 megabit connection that took 9.7 seconds in testing, against 22.5 when it waited for everything.
+
 ## What you will see
 
 ### Street level

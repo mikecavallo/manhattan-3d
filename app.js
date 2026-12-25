@@ -131,13 +131,13 @@ function onWorker(e) {
   } else if (m.t === 'curb') {
     const t = tiles.get(m.k), o = new THREE.BufferGeometry(); t.curbReq = 0; o.setAttribute('position', new THREE.BufferAttribute(m.g.pos, 3)); o.setAttribute('normal', new THREE.BufferAttribute(m.g.nor, 3)); o.setAttribute('uv', new THREE.BufferAttribute(m.g.uv, 2)); o.setIndex(new THREE.BufferAttribute(m.g.idx, 1)); o.computeBoundingSphere();
     if (t.curb) return; t.curb = new THREE.Mesh(o, t.gm); t.curb.receiveShadow = true; t.grp.add(t.curb);
-  } else if (m.t === 'blockdone') { if (++blocksDone === blocksAll) progress(); pump(); }
-  else if (m.t === 'error') { console.error(m.msg); if (m.of && m.of.t === 'block') { if ((m.of.tries = (m.of.tries || 0) + 1) < 3) { setTimeout(() => wOf(m.of.id).postMessage(m.of), 1200); } else { failed++; blocksDone++; progress(); pump(); } } }
+  } else if (m.t === 'blockdone') { blocksDone++; landed(m.id); progress(); pump(); }
+  else if (m.t === 'error') { console.error(m.msg); if (m.of && m.of.t === 'block') { if ((m.of.tries = (m.of.tries || 0) + 1) < 3) { setTimeout(() => wOf(m.of.id).postMessage(m.of), 1200); } else { failed++; blocksDone++; progress(); landed(m.of.id); pump(); } } }
 }
-let dropShores = false, blocksDone = 0, blocksAll = 1, failed = 0, nb = 0, opened = false, coverT = 0;
+let dropShores = false, blocksDone = 0, blocksAll = 1, failed = 0, nb = 0, opened = false, coverT = 0, showed; const shown = new Promise(r => { showed = r; });
 function progress() {
-  const p = totalB ? loadedB / totalB : 0; if ($('load')) { $('bar').style.width = (p * 100).toFixed(1) + '%'; $('loadt').textContent = nb ? nb.toLocaleString() + ' buildings placed' : 'Reading city records'; } $('mini').textContent = p < 1 || blocksDone < blocksAll ? Math.min(99, Math.round(p * 100)) + '% of the island loaded' : failed ? failed + ' areas failed to load. Reload to retry.' : '';
-  if (!opened && p > .3) { opened = true; $('load').classList.add('out'); setTimeout(() => $('load').remove(), 900); }
+  const p = totalB ? loadedB / totalB : 0; if ($('load')) { const n = first && first.hold && blocks.length && blocks.filter(q => inReach(q, first.x, first.y, first.R)); $('bar').style.width = ((n ? n.filter(q => inBlocks.has(q.id)).length / n.length : p) * 100).toFixed(1) + '%'; $('loadt').textContent = first && first.hold ? first.say : nb ? nb.toLocaleString() + ' buildings placed' : 'Reading city records'; } $('mini').textContent = p < 1 || blocksDone < blocksAll ? Math.min(99, Math.round(p * 100)) + '% of the island loaded' : failed ? failed + ' areas failed to load. Reload to retry.' : '';
+  if (!opened && (first ? !first.hold : p > .3)) { opened = true; showed(); $('load').classList.add('out'); setTimeout(() => $('load').remove(), 900); }
 }
 function addTile(m) {
   const t = { ...m, id: ++tileId, x0: m.i * TS, y0: m.j * TS, grp: new THREE.Group() };
@@ -156,7 +156,7 @@ function addTile(m) {
     for (let i = 0; i < n; i++) { const x = m.trees[i * 4] / 10, y = m.trees[i * 4 + 1] / 10, h = m.trees[i * 4 + 2] / 10, ty = m.trees[i * 4 + 3]; treeM(M, x, hLocal(m.h, x, y), -y, h, ty); im.setMatrixAt(i, M); im.setColorAt(i, treeC(c, x, y, ty)); }
     im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere(); im.frustumCulled = true; t.treem = im; t.grp.add(im);
   }
-  t.painting = 1; wOf(m.k).postMessage({ t: 'paint', k: m.k, size: m.core ? 256 : 128 });
+  t.painting = 1; wOf(m.k).postMessage({ t: 'paint', k: m.k, size: m.core && !(first && first.hold) ? 256 : 128 });
   shadowDirty = true; progress();
 }
 const hLocal = (h, x, y) => { const a = clamp(x / 8, 0, 63.999), b = clamp(y / 8, 0, 63.999), i = a | 0, j = b | 0, u = a - i, v = b - j, k = j * N + i; return h[k] * (1 - u) * (1 - v) + h[k + 1] * u * (1 - v) + h[k + N] * (1 - u) * v + h[k + N + 1] * u * v; };
@@ -172,7 +172,12 @@ const wallAt = (x, y, z) => { const g = height(x, y), r = roofAt(x, y); if (r > 
 let queue = [];
 function pump() { while (queue.length && inflight() < nW * 2) { queue.sort((a, b) => dist2(a) - dist2(b)); const q = queue.shift(); started++; wOf(q.id).postMessage(q); } }
 let started = 0; const inflight = () => started - blocksDone;
-const dist2 = q => (q.cx - rig.x) ** 2 + (q.cy - rig.y) ** 2;
+const dist2 = q => (q.cx - (first ? first.x : rig.x)) ** 2 + (q.cy - (first ? first.y : rig.y)) ** 2;
+// A link to one building loads that corner of the city first. arrived() is done once every block within R metres of a point is in.
+let first = null, blocks = [], waits = []; const inBlocks = new Set();
+const landed = id => { inBlocks.add(id); waits = waits.filter(w => !w()); };
+const inReach = (q, x, y, R) => Math.hypot(Math.max(0, Math.abs(q.cx - x) - TS * 1.5), Math.max(0, Math.abs(q.cy - y) - TS * 1.5)) < R;
+const arrived = (x, y, R) => new Promise(res => { const ok = () => { const y1 = blocks.length && blocks.every(q => inBlocks.has(q.id) || !inReach(q, x, y, R)); if (y1) res(); return y1; }; if (!ok()) waits.push(ok); });
 
 /* ---------- merged primitive helper ---------- */
 function merge(list) {
@@ -568,6 +573,7 @@ function stream() {
   const NR = touch ? 420 : st ? 620 : 900, low = st || pz - height(px, py) < 45, DW = 128;
   L.forEach((t, i) => {
     const g = !t.core ? (t.d < 2500 ? 256 : 128) : t.d < (st ? 45 : 60) ? maxTex : t.d < 420 ? Math.min(2048, maxTex) : t.d < 1500 ? 1024 : t.d < 3500 ? 512 : 256;
+    if (first && first.hold) return; // a link is still waiting for its buildings: no fine detail yet
     if (!t.painting && (g > t.gsize || g * 4 <= t.gsize && t.d > 700) && paints < 3) { t.painting = 1; paints++; wOf(t.k).postMessage({ t: 'paint', k: t.k, size: g }); }
     if (t.core && low && t.d < 60 && !t.detReq && t.gsize >= 1024) { const q = v => clamp(Math.round((v - DW / 2) / 32) * 32, 0, TS - DW), sub = [q(px - t.x0), q(py - t.y0), DW]; if (sub.join() !== t.detAt) { t.detReq = 1; wOf(t.k).postMessage({ t: 'paint', k: t.k, size: touch ? 1536 : 2048, sub }); } }
     else if (t.detAt && (t.d > 160 || !low && pz > 400)) { t.det.tDet.value.dispose(); t.det.tDet.value = null; if (t.det.tMask.value) { t.det.tMask.value.dispose(); t.det.tMask.value = null; } if (t.det.tDir.value) { t.det.tDir.value.dispose(); t.det.tDir.value = null; } t.det.detR.value.w = 0; t.detAt = null; }
@@ -677,25 +683,32 @@ function picture() { // the frame on screen, without the buttons, with the credi
 if (/[?&]embed/.test(location.search)) { document.body.classList.add('embed'); const a = $('full'); a.hidden = false; a.onclick = () => { a.href = copyLink(null, true); }; }
 const byBin = (k, bin) => { const t = tiles.get(k), i = t && t.b ? t.b.findIndex(b => b[0] === +bin) : -1; return i < 0 ? null : [t, i]; };
 let goal = null; function readLink() { const h = Object.fromEntries(new URLSearchParams(location.hash.slice(1))); goal = Object.keys(h).length ? h : null; if (goal) listing.set(goal.n, goal.by); if (goal && goal.hour) { setHour(clamp(+goal.hour || 14, 4, 23.9)); $('hour').value = hour; } if (goal && goal.wx) { wx.set(...goal.wx.split('-')); wxShow(); } if (goal && goal.at) { const [m, x, y] = goal.at.split('~'); if (isFinite(x) && isFinite(y) && m === 'm') { const [, , , d, a, p] = goal.at.split('~').map(Number); rig.x = +x; rig.y = +y; rig.dist = clamp(d || 900, 30, 21000); rig.yaw = a || 0; rig.pitch = clamp(p || .5, .1, 1.5); rig.tw = null; } } }
-function toGoal() { // once the city is in
+async function spotOf(g) { // where a link points: [x, y, metres around it that have to be in before it opens]
+  if (g.view) { const r = (await finder())(g.view.slice(0, 160)); return r && [r.b[2], r.b[3], SUNR, 'Opening the view from ' + (r.b[0] || r.b[1])]; }
+  if (g.window) { const [, , , x, y] = g.window.split('~').map(Number); return isFinite(x) && isFinite(y) && [x, y, SUNR, 'Opening the view']; }
+  if (g.at && g.at[0] === 's') { const [, x, y] = g.at.split('~').map(Number); return isFinite(x) && isFinite(y) && [x, y, 700]; }
+  if (g.b && !g.at) { const [i, j] = g.b.split('.')[0].split('_').map(Number); return isFinite(i) && isFinite(j) && [(i + .5) * TS, (j + .5) * TS, 700]; }
+}
+function toGoal() { // once what it needs is in
   const g = goal; goal = null; if (!g) return; const at = g.at && g.at.split('~');
-  if (g.view) byAddress(g.view.slice(0, 160), +g.floor || 0);
+  if (g.view) byAddress(g.view.slice(0, 160), /^(ph|pent|top)/i.test(g.floor) ? 999 : parseInt(g.floor) || 0);
   else if (g.window) { const [k, bin, f, x, y, nx, ny] = g.window.split('~'), w = byBin(k, bin); if (w) openWindow(w[0], w[1], { f: +f || 1, p: [+x, +y, 0], n: [+nx, +ny] }); }
   else if (at && at[0] === 's' && at.slice(1).every(v => isFinite(v))) { const [, x, y, e, a, p] = at.map(Number); enterStreet(x, y, a, 1); const k = setInterval(() => { if (rig.mode !== 'street') return; clearInterval(k); rig.spitch = clamp(p, -1.4, 1.4); if (e > 3) { rig.fly = true; rig.eye = height(x, y) + e; rig.z = rig.eye - 1.72; lastPool = null; } }, 60); }
   if (g.b && !g.window && !g.view) { const w = byBin(...g.b.split('.')); if (w) show(...w); }
   if (g.layer) { const [id, a, b] = g.layer.split('.'); lay.setLayer(id, a ? [a / 1000, b / 1000] : 0); } if (g.owner) lay.setOwner(+g.owner); if (g.list) lay.addList(g.list.split('~').map(s => s.split('.')).filter(s => s.length === 2 && +s[1]).map(s => [s[0], +s[1]]).slice(0, 12));
 }
-addEventListener('hashchange', () => { if (/[#&]at=/.test(location.hash)) { if (win) stopWin(); if (/[#&]at=m/.test(location.hash) && rig.mode === 'street') toMap(true); } readLink(); toGoal(); });
+addEventListener('hashchange', () => { if (/[#&]at=/.test(location.hash)) { if (win) stopWin(); if (/[#&]at=m/.test(location.hash) && rig.mode === 'street') toMap(true); } readLink(); const g = goal; if (!g || blocksDone >= blocksAll) return toGoal(); spotOf(g).catch(() => null).then(async p => { if (p) { first = { x: p[0], y: p[1] }; await arrived(...p); } if (goal === g) toGoal(); }); });
 async function byAddress(q, floor) { // #view=200 East 62nd Street&floor=14 : a listing site can build this from its own addresses
-  let r = null, w = null; try { const [m, d] = await Promise.all([import('./address.js'), J('search.json')]); r = m.finder(d.b)(q); } catch { return say('The directory did not load. Check your connection and try again.'); }
-  if (r) { w = byBin(Math.floor(r.b[2] / TS) + '_' + Math.floor(r.b[3] / TS), r.b[5]); if (!w) for (const k of tiles.keys()) if (w = byBin(k, r.b[5])) break; }
+  let r = null, w = null; try { r = (await finder())(q); } catch { return say('The directory did not load. Check your connection and try again.'); }
+  if (r) { first = { x: r.b[2], y: r.b[3] }; await arrived(first.x, first.y, SUNR); w = byBin(Math.floor(r.b[2] / TS) + '_' + Math.floor(r.b[3] / TS), r.b[5]); if (!w) for (const k of tiles.keys()) if (w = byBin(k, r.b[5])) break; }
   if (!w) { $('q').value = q; return say('No building found at ' + q + '. Try the search box.'); }
   { const [t, i] = w, q = t.b[i]; t.b.forEach((p, j) => { if (p[2] && p[2] === q[2] && p[1] === q[1] && p[19] > t.b[w[1]][19] + 50) w[1] = j; }); } // a tower and its low wing can share an address: take the tower
   const f = floor || r.floor || (r.top ? 999 : 0); openWindow(w[0], w[1], f ? { f } : undefined); if (!r.exact) say('That number is not on the city’s list. This is the nearest building on the same side of the street.');
 }
 
 /* ---------- the view from a window ---------- */
-const parkL = []; J('search.json').then(d => { for (const k of d.k) if (k[0]) parkL.push(k); }).catch(() => {});
+const SUNR = 2960, parkL = []; let dir = null; const directory = () => dir || (dir = J('search.json').catch(e => { dir = null; throw e; })), finder = async () => { const [m, d] = await Promise.all([import('./address.js'), directory()]); return finder.f || (finder.f = m.finder(d.b)); }; // SUNR: how far off a building can still take a window's sun
+directory().then(d => { for (const k of d.k) if (k[0]) parkL.push(k); }).catch(() => {});
 const askTops = (x, y, R) => Promise.all([...tiles.values()].filter(t => t.b && !t.tops && Math.hypot(t.x0 + 256 - x, t.y0 + 256 - y) < R + 360).map(t => { if (!t.topReq) { let f; const p = new Promise(r => { f = r; }); t.topReq = [p, f]; wOf(t.k).postMessage({ t: 'tops', k: t.k }); } return t.topReq[0]; }));
 const views = makeWindows({ tiles, height, askTops, labels: () => labels, parks: () => parkL }); let win = null;
 const floorZ = (r, f) => { const fh = r[12] / 100; return r[8] / 10 + (f < 2 ? 1.65 : Math.max(fh, 3.7) + (f - 2) * fh + 1.55); }, floorsOf = r => { const h = (r[19] || r[7]) / 10, fh = r[12] / 100; return Math.max(1, Math.min(r[5] || 999, Math.floor((h - Math.max(fh, 3.7) - 1.2) / fh) + 1 + (h > 6 ? 1 : 0))); };
@@ -708,15 +721,17 @@ async function openWindow(t, b, at) {
   const pick = at && (at.n || at.i !== undefined); w.at = at; w.busy = 1; const S = w.S = views.stops(t, b, floorZ(r, f)); let i = 0;
   if (at && at.p && S.length) { let q = 1e9; S.forEach((s, k) => { const d = Math.hypot(s[0] - at.p[0], s[1] - at.p[1]) + (at.n ? 30 * (1 - s[2] * at.n[0] - s[3] * at.n[1]) : 0); if (d < q) { q = d; i = k; } }); }
   w.i = i; const s = S[i] || [base.x, base.y, 0, 1]; tween({ x: s[0], y: s[1], dist: 60, yaw: Math.atan2(s[2], s[3]), pitch: .12 }, 1100, () => { if (win !== w) return; setMode('street'); w.busy = 0; stand(true); });
-  await views.load(base.x, base.y); if (win !== w) return; w.ready = 1;
+  first = { ...base }; await arrived(base.x, base.y, SUNR); if (win !== w) return; await views.load(base.x, base.y); if (win !== w) return; w.ready = 1; w.early = blocksDone < blocksAll;
   if (!pick && !w.busy) { best(w); } else if (!pick) w.pickBest = 1; else if (!w.busy) report();
 }
 function best(w) { const z = floorZ(w.r, w.f); w.S = views.stops(w.t, w.b, z); let q = -1; w.S.forEach((s, k) => { const v = views.look([s[0] + s[2] * .5, s[1] + s[3] * .5, z], [s[2], s[3]]), g = v.sky + v.sees.length * .06 + Math.min(1, s[4] / 14) * .1; if (g > q) { q = g; w.i = k; } }); stand(true); }
+const upright = matchMedia('(max-width:760px) and (orientation:portrait)');
+const duck = () => upright.matches ? Math.atan(.85 * (.46 + ($('note').hidden ? 0 : $('note').offsetHeight / innerHeight)) * Math.tan(cam.fov * Math.PI / 360)) : 0; // on an upright phone the panel covers the lower half: look down, so the view sits in the part that shows
 function stand(turn) {
   const w = win; if (!w) return; const z = floorZ(w.r, w.f), old = w.S[w.i]; const S = w.S = views.stops(w.t, w.b, z); if (!S.length) { $('wout').innerHTML = '<p class="fine">This building has no open wall at that height. Try another floor.</p>'; return label(w); }
   if (old) { let q = 1e9; S.forEach((s, k) => { const d = Math.hypot(s[0] - old[0], s[1] - old[1]) + 20 * (1 - s[2] * old[2] - s[3] * old[3]); if (d < q) { q = d; w.i = k; } }); } w.i = clamp(w.i, 0, S.length - 1); const s = S[w.i];
   if (w.pickBest && w.ready) { w.pickBest = 0; return best(w); }
-  rig.sx = s[0] + s[2] * .45; rig.sy = s[1] + s[3] * .45; rig.eye = z; rig.z = z - 1.72; rig.fly = true; rig.air = false; rig.vx = rig.vy = rig.vz = 0; if (turn) { rig.yaw = Math.atan2(s[2], s[3]); rig.spitch = clamp(-(z - height(rig.sx, rig.sy)) / 900, -.16, -.02); } stopWin.at = [rig.sx, rig.sy, z]; lastPool = null; shadowDirty = true; label(w); report();
+  rig.sx = s[0] + s[2] * .45; rig.sy = s[1] + s[3] * .45; rig.eye = z; rig.z = z - 1.72; rig.fly = true; rig.air = false; rig.vx = rig.vy = rig.vz = 0; if (turn) { rig.yaw = Math.atan2(s[2], s[3]); rig.spitch = clamp(-(z - height(rig.sx, rig.sy)) / 900, -.16, -.02) - duck(); } stopWin.at = [rig.sx, rig.sy, z]; lastPool = null; shadowDirty = true; label(w); report();
 }
 function label(w) { const s = w.S[w.i]; $('wf').value = w.f; $('wt').textContent = `Floor ${w.f} of ${w.fl}` + (s ? `, facing ${facing(s[2], s[3])}` : ''); $('wl').disabled = $('wr').disabled = w.S.length < 2; }
 let repT = 0; function report() {
@@ -745,7 +760,7 @@ $('cv').onclick = () => { if (sel) openWindow(sel.t, sel.b, sel.at); };
 let SD = null, sres = [], si = -1;
 const norm = s => ' ' + s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f'’.]/g, '').replace(/\bstreet\b/g, 'st').replace(/\bavenue\b/g, 'ave').replace(/\bwest\b/g, 'w').replace(/\beast\b/g, 'e').replace(/(\d+)(st|nd|rd|th)\b/g, '$1').replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
 async function loadSearch() {
-  if (SD) return; SD = []; $('res').innerHTML = '<p>Loading the directory</p>'; $('res').hidden = false; let d; try { d = await J('search.json'); } catch { SD = null; $('res').innerHTML = '<p>The directory did not load. Check your connection and try again.</p>'; return; }
+  if (SD) return; SD = []; $('res').innerHTML = '<p>Loading the directory</p>'; $('res').hidden = false; let d; try { d = await directory(); } catch { SD = null; $('res').innerHTML = '<p>The directory did not load. Check your connection and try again.</p>'; return; }
   for (const k of d.k) if (k[0]) SD.push([norm(k[0]), k[0], 'Park', k[1], k[2], Math.max(260, k[3] * 1.3), 9]);
   const seen = new Set(); for (const s of subway) if (!seen.has(s[0] + s[1])) { seen.add(s[0] + s[1]); SD.push([norm(s[0] + ' subway station'), s[0] + ' station', 'Subway, ' + s[1], s[2], s[3], 160, 7]); }
   for (const n in streets) { const l = streets[n], m = l[l.length >> 1]; SD.push([norm(n), nice(n), 'Street', m[0], m[1], 500, 8]); }
@@ -862,17 +877,20 @@ function draw() {
   const d = scene.fog.density; scene.fog.density = 0; post.render(scene, cam, { dens: d, bloom: lerp(.10, .22, U.night.value), low: U.night.value * .5 }); scene.fog.density = d;
 }
 async function start() {
-  setHour(hour); $('hour').value = hour; setMode('fly'); readLink(); rig.map || toFlight(); jumps();
-  index = await J('index.json'); roofSet = new Set(index.roofs.map(r => r.join('_')));
+  setHour(hour); $('hour').value = hour; setMode('fly'); readLink(); jumps(); const ix = J('index.json'); ix.catch(() => {});
+  const spot = goal && await Promise.race([spotOf(goal).catch(() => null), sleep(6000)]); if (spot) { first = { x: spot[0], y: spot[1], R: spot[2], hold: 1, say: spot[3] || 'Opening the link' }; Object.assign(rig, { x: spot[0], y: spot[1], dist: 900 * tallF(), pitch: .42 }); }
+  rig.map || toFlight(); index = await ix; roofSet = new Set(index.roofs.map(r => r.join('_')));
   for (const k in index.bytes) { const [a, b] = k.split('_').map(Number); totalB += index.bytes[k]; queue.push({ t: 'block', id: a * 3 + '_' + b * 3, url: new URL('data/b/' + k + '.json', location.href).href, bytes: index.bytes[k], cx: (a + .5) * 3 * TS, cy: (b + .5) * 3 * TS }); }
-  blocksAll = queue.length; requestAnimationFrame(frame); pump();
-  loadGround(touch).catch(e => console.warn('Street textures did not load: ' + e.message));
-  loadWalls(touch).catch(e => console.warn('Wall photos did not load: ' + e.message));
-  wide.load().then(() => { shadowDirty = true; dropShores = true; for (const t of tiles.values()) if (!t.core && t.shorem) t.shorem.visible = false; }).catch(e => console.warn('The photos of the surroundings did not load: ' + e.message));
-  loadLogos().catch(e => console.warn('The shop logos did not load: ' + e.message));
-  timesSquare(scene, touch, calm).then(t => { tsq = t; crowd.plaza = t.D.q; }).catch(e => console.warn('Times Square screens did not load: ' + e.message));
+  blocks = [...queue]; blocksAll = queue.length; requestAnimationFrame(frame); pump(); if (spot) { progress(); arrived(...spot).then(() => { first.hold = 0; progress(); }); }
+  const later = spot ? arrived(...spot) : shown; // the buildings come first, then the wall photos, the logos and Times Square
+  later.then(() => loadGround(touch)).catch(e => console.warn('Street textures did not load: ' + e.message));
+  later.then(() => loadWalls(touch)).catch(e => console.warn('Wall photos did not load: ' + e.message));
+  (spot ? later : Promise.resolve()).then(() => wide.load()).then(() => { shadowDirty = true; dropShores = true; for (const t of tiles.values()) if (!t.core && t.shorem) t.shorem.visible = false; }).catch(e => console.warn('The photos of the surroundings did not load: ' + e.message));
+  later.then(loadLogos).catch(e => console.warn('The shop logos did not load: ' + e.message));
+  later.then(() => timesSquare(scene, touch, calm)).then(t => { tsq = t; crowd.plaza = t.D.q; }).catch(e => console.warn('Times Square screens did not load: ' + e.message));
   let br, big;[streets, roads, subway, labels, br, big] = await Promise.all(['streets.json', 'roads.json', 'subway.json', 'labels.json', 'bridges.json', 'big.json'].map(J)); indexStreets(); buildLabels();
-  const w = setInterval(() => { if (blocksDone >= blocksAll) { clearInterval(w); buildBridges(br, big); shadowDirty = true; toGoal(); if (/[?&]tour/.test(location.search)) tour.start(); else if (!touch) legend(true); } }, 200);
+  if (goal && !goal.layer && !goal.owner && !goal.list) { if (spot) arrived(...spot).then(toGoal); else if (goal.view) { const o = setInterval(() => { if (opened) { clearInterval(o); toGoal(); } }, 200); } }
+  const w = setInterval(() => { if (blocksDone >= blocksAll) { clearInterval(w); if (first) first.hold = 0; buildBridges(br, big); shadowDirty = true; toGoal(); if (win && win.early && win.ready && !win.busy) report(); if (/[?&]tour/.test(location.search)) tour.start(); else if (!touch) legend(true); } }, 200);
 }
 window.__m = { tour, frame, ease, boats, wide, wx, lay, viewLink, openWindow, views, get win() { return win; }, post, life, west, dbg, rig, hit, storeHit, tiles, cam, enterStreet, goTo, setHour, renderer, startCruise, show, crowd, get tsq() { return tsq; }, CAR, fleet, movers, U, get look() { return look; }, setMap, above, floorAt, roofAt, get done() { return blocksDone >= blocksAll; }, street, height };
 start().catch(e => { console.error(e); fail(location.protocol === 'file:' ? 'Open this through a web server. Browsers block the data files when the page is opened straight from disk.' : 'The map data did not load (' + e.message + '). Reload to try again.'); });
