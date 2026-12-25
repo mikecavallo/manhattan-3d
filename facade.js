@@ -129,7 +129,7 @@ void facade(inout vec3 col,inout float rough,inout float metal,inout vec3 emi){
   float op=0.,gm=0.,sun=1.,ao=1.,glassy=0.;vec3 gl=vec3(.05),lamp=vec3(0.);
   vec2 cid=id+vec2(floor(L*7.),seed*91.);vec4 r=vec4(h21(cid),h21(cid+7.7),h21(cid+13.1),h21(cid+29.3));
   bool office=lm?H>45.&&qa.w<.5:st>4.5&&st<5.5||st>6.5&&st<8.5||st>1.5&&st<2.5&&H>45.;
-  float occ=office?.36:.27,on=step(1.-occ,h21(cid+vec2(3.1,floor(seed*50.))));
+  float occ=(office?.46:.36)*(.55+.9*h21(vec2(seed*37.,3.))),on=step(1.-occ,h21(cid+vec2(3.1,floor(seed*50.))));
   if(st>4.5&&st<8.)on=max(on*.8,step(.88,h21(vec2(id.y,seed*77.))));
   if(ground)on=max(on,.6*step(.4,r.x));
   vec3 warm=mix(vec3(1.,.66,.34),vec3(.92,.94,1.),step(.68,r.y)*(office?1.:.35));
@@ -237,7 +237,10 @@ void facade(inout vec3 col,inout float rough,inout float metal,inout vec3 emi){
   float f0=coated?mix(.10,.46,refl):.085,F=f0+(1.-f0)*pow(1.-clamp(vz,0.,1.),5.);
   under=max(under,smoothstep(.03,-.06,rl.y));
   fCity=under*pane;fCityC=city*F*(coated?mix(vec3(1.),gc*2.,.5):vec3(1.));
-  float lf=clamp(1.35-max(fw.x,fw.y)*1.5,0.,1.);emi+=mix(vec3(1.,.78,.52)*area*occ*(coated?.13:.26),lamp*gm*(1.-covP),lf)*night;
+  float lf=clamp(1.35-max(fw.x,fw.y)*1.5,0.,1.);
+  // from afar windows merge into clusters: pick lit cells from a coarser grid as they shrink below a pixel, so a skyline keeps its sparkle
+  if(night>0.&&!blank){float lv=max(0.,ceil(log2(max(max(fw.x,fw.y),.001)*.85))),k2=exp2(lv);vec2 ci=floor((id+.5)/k2);float h1=h21(ci+vec2(seed*91.+lv*17.,L)),h2=h21(ci+vec2(lv*5.,seed*13.)),far=step(1.-occ,h1)*(.5+h2);far=mix(far,occ,clamp(.15+lv*.15,0.,.8));
+    emi+=mix(mix(vec3(1.,.70,.40),vec3(.95,.93,.92),step(.7,h2)*(office?.9:.3))*min(area,.55)*far*(coated?.62:1.05),lamp*gm*(1.-covP),lf)*night;}
   if(lm&&q8.w>0.)emi+=q8.rgb*col*night*smoothstep(q8.w-4.,q8.w+18.,m.y)*(1.-.5*gm*fade)*(.75+.35*vn(vec2(m.x*.25,m.y*.05)));
   vec3 Rn=normalize(vWn);fN=normalize(T*nl.x+cross(Rn,T)*nl.y+Rn*max(nl.z,.05));
 }

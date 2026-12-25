@@ -1,5 +1,7 @@
 import { record, rentPane, ownPane, worksPane } from './records.js';
 import * as THREE from './lib/three.module.js';
+import { makeBoats } from './boats.js';
+import { AR as ARND, AROUND, outerMaterial, makeAround } from './around.js';
 import { U, buildingMaterial, groundMaterial, waterMaterial, skyMaterial, treeMaterial, storeMaterial, propMaterial, loadGround, marqueeMaterial, bladeMaterial, LOGO } from './materials.js';
 import { timesSquare } from './times.js';
 import { dataRows, lmOf } from './landmarks.js';
@@ -42,7 +44,7 @@ function size() { document.body.classList.toggle('touch', touch); document.body.
 addEventListener('resize', () => { size(); frameView(); }); size();
 
 /* ---------- time of day ---------- */
-let hour = 16.2, envT = 0, wx = null;
+let hour = 18.9, envT = 0, wx = null;
 const cA = new THREE.Color(), cB = new THREE.Color();
 const mixc = (o, a, b, t) => o.copy(cA.set(a)).lerp(cB.set(b), clamp(t, 0, 1));
 // fog is mixed in after tone mapping, so give it the color the sky ends up with at the horizon
@@ -57,16 +59,18 @@ function setHour(h) {
   const alt = Math.asin(Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(H));
   const az = Math.atan2(-Math.cos(dec) * Math.sin(H), Math.sin(dec) * Math.cos(lat) - Math.cos(dec) * Math.sin(lat) * Math.cos(H));
   const d = U.sunDir.value.set(Math.sin(az) * Math.cos(alt), Math.sin(alt), -Math.cos(az) * Math.cos(alt));
-  const s = Math.sin(alt), day = clamp((s + .06) / .22, 0, 1), gold = clamp(1 - Math.abs(s - .06) / .22, 0, 1), night = 1 - clamp((s + .12) / .2, 0, 1);
+  const s = Math.sin(alt), day = clamp((s + .06) / .22, 0, 1), gold = clamp(1 - Math.abs(s - .06) / .22, 0, 1), night = 1 - clamp((s + .10) / .24, 0, 1);
   U.night.value = night;
-  mixc(U.zenith.value, 0x050a18, 0x2a65ae, day).lerp(cB.set(0x4a5f92), gold * .4);
-  mixc(U.horizon.value, 0x141c30, 0xb4cbdc, day).lerp(cB.set(0xe8a878), gold * .55 * (1 - night) * (1 - night));
+  // dusk is the band of color on the sun's side of the sky; it peaks as the sun touches the horizon and is gone when it is well down
+  const dk = clamp(1 - Math.abs(s - .02) / .24, 0, 1) * clamp((s + .26) / .2, 0, 1) * (1 - cl);
+  mixc(U.zenith.value, 0x070b19, 0x2a65ae, clamp((s + .16) / .34, 0, 1)).lerp(cB.set(0x2b4f9c), dk * .45); mixc(U.horizon.value, 0x2a2632, 0xb4cbdc, clamp((s + .14) / .36, 0, 1)).lerp(cB.set(0xe0c3ae), dk * .38);
+  U.dusk.value.set(0xff7d28).lerp(cB.set(0xffb55e), clamp(s * 3.5, 0, 1)).multiplyScalar(dk * lerp(.55, .8, day));
   mixc(U.sunCol.value, 0xff8a45, 0xfff2df, s * 2.4).multiplyScalar(day);
   if (cl) { const z = U.zenith.value, o = U.horizon.value, g = (z.r * .3 + z.g * .6 + z.b * .1) * .35 + (o.r * .3 + o.g * .6 + o.b * .1) * .65; z.lerp(cA.setRGB(g * .74 + night * .012, g * .77 + night * .008, g * .82 + night * .006), cl); o.lerp(cA.setRGB(g * .97 + night * .022, g + night * .015, g * 1.04 + night * .010), cl); U.sunCol.value.multiplyScalar(1 - .97 * cl); }
   const lit = s > -.03;
-  sun.color.copy(mixc(cA.clone(), 0xff9350, 0xfff0dc, s * 2.4)); sun.intensity = (lit ? 3.5 * clamp((s + .03) / .16, 0, 1) : .22) * (1 - .93 * cl);
+  sun.color.copy(mixc(cA.clone(), 0xff8a42, 0xfff0dc, s * 2.1)); sun.intensity = (lit ? (3.5 + 1.1 * gold) * clamp((s + .03) / .16, 0, 1) : .13) * (1 - .93 * cl);
   if (!lit) { sun.color.set(0x8aa2d8); d.set(.4, .75, .5).normalize(); }
-  hemi.color.copy(U.zenith.value).lerp(U.horizon.value, .7); { const l = hemi.color.r * .25 + hemi.color.g * .65 + hemi.color.b * .1; hemi.color.lerp(cA.setRGB(l * 1.04, l, l * .95), .72 * day); } hemi.groundColor.set(0x6d675e).multiplyScalar(.3 + .7 * day); hemi.intensity = lerp(.55, 2.35 + cl * .25, day);
+  hemi.color.copy(U.zenith.value).lerp(U.horizon.value, .7); { const l = hemi.color.r * .25 + hemi.color.g * .65 + hemi.color.b * .1; hemi.color.lerp(cA.setRGB(l * 1.04, l, l * .95), .72 * day); } hemi.groundColor.set(0x6d675e).multiplyScalar(.3 + .7 * day); hemi.intensity = lerp(.42, 2.35 + cl * .25, day) * (1 - .30 * gold * day * (1 - cl));
   renderer.toneMappingExposure = lerp(1.05, .82, day) * (rig && rig.mode === 'street' ? 1.28 : 1); scene.fog.color.copy(U.horizon.value); post || aces(scene.fog.color, renderer.toneMappingExposure);
   clearTimeout(envT); envT = setTimeout(() => { const o = envRT; envRT = pmrem.fromScene(envScene, 0, .1, 10); scene.environment = envRT.texture; scene.environmentIntensity = lerp(.5, .42, 1 - U.night.value); o && o.dispose(); }, envRT ? 90 : 0);
   shadowDirty = true;
@@ -82,11 +86,11 @@ const workers = Array.from({ length: nW }, () => { const w = new Worker(new URL(
 const wOf = k => { const [i, j] = k.split('_').map(Number); return workers[Math.abs(Math.floor(i / 3) * 7 + Math.floor(j / 3) * 13) % nW]; };
 const J = async f => { const r = await fetch('data/' + f); if (!r.ok) throw new Error(f + ' ' + r.status); return r.json(); };
 
-const gMat = groundMaterial(), wMat = waterMaterial();
+const gMat = groundMaterial(ARND, AROUND), wMat = waterMaterial();
 const shoreMat = new THREE.MeshStandardMaterial({ color: 0x77716a, roughness: 1, side: THREE.DoubleSide });
-const ctxMat = new THREE.MeshStandardMaterial({ color: 0xb3a999, vertexColors: true, roughness: .95 });
+const ctxMat = outerMaterial(), wide = makeAround(scene, touch, renderer.capabilities.maxTextureSize);
 const world = new THREE.Group(); scene.add(world);
-const sea = new THREE.Mesh(new THREE.PlaneGeometry(90000, 90000).rotateX(-Math.PI / 2), wMat); sea.position.y = -.4; sea.receiveShadow = true; scene.add(sea);
+const sea = new THREE.Mesh(new THREE.PlaneGeometry(90000, 90000).rotateX(-Math.PI / 2), wMat); sea.position.y = -.4; sea.receiveShadow = true; sea.renderOrder = -5; scene.add(sea);
 
 function geom(g, building) {
   const o = new THREE.BufferGeometry();
@@ -127,17 +131,17 @@ function onWorker(e) {
   } else if (m.t === 'blockdone') { if (++blocksDone === blocksAll) progress(); pump(); }
   else if (m.t === 'error') { console.error(m.msg); if (m.of && m.of.t === 'block') { if ((m.of.tries = (m.of.tries || 0) + 1) < 3) { setTimeout(() => wOf(m.of.id).postMessage(m.of), 1200); } else { failed++; blocksDone++; progress(); pump(); } } }
 }
-let blocksDone = 0, blocksAll = 1, failed = 0, nb = 0, opened = false, coverT = 0;
+let dropShores = false, blocksDone = 0, blocksAll = 1, failed = 0, nb = 0, opened = false, coverT = 0;
 function progress() {
   const p = totalB ? loadedB / totalB : 0; if ($('load')) { $('bar').style.width = (p * 100).toFixed(1) + '%'; $('loadt').textContent = nb ? nb.toLocaleString() + ' buildings placed' : 'Reading city records'; } $('mini').textContent = p < 1 || blocksDone < blocksAll ? Math.min(99, Math.round(p * 100)) + '% of the island loaded' : failed ? failed + ' areas failed to load. Reload to retry.' : '';
   if (!opened && p > .3) { opened = true; $('load').classList.add('out'); setTimeout(() => $('load').remove(), 900); }
 }
 function addTile(m) {
   const t = { ...m, id: ++tileId, x0: m.i * TS, y0: m.j * TS, grp: new THREE.Group() };
-  t.grp.position.set(t.x0, 0, -t.y0); world.add(t.grp); tiles.set(m.k, t);
-  t.gm = gMat.clone(); t.det = { tDet: { value: null }, tMask: { value: null }, detR: { value: new THREE.Vector4(0, 0, 1, 0) } }; t.gm.onBeforeCompile = s => { gMat.onBeforeCompile(s); Object.assign(s.uniforms, t.det); }; t.gm.customProgramCacheKey = gMat.customProgramCacheKey;
+  t.grp.position.set(t.x0, 0, -t.y0); world.add(t.grp); tiles.set(m.k, t); wide.cover(m.i, m.j);
+  t.gm = gMat.clone(); t.det = { tDet: { value: null }, tMask: { value: null }, detR: { value: new THREE.Vector4(0, 0, 1, 0) }, ctxK: { value: m.core ? 0 : 1 } }; t.gm.onBeforeCompile = s => { gMat.onBeforeCompile(s); Object.assign(s.uniforms, t.det); }; t.gm.customProgramCacheKey = gMat.customProgramCacheKey;
   t.ground = new THREE.Mesh(groundGeo(m.h, m.core ? 2 : 8), t.gm); t.ground.receiveShadow = true; t.ground.visible = false; t.grp.add(t.ground); t.gres = m.core ? 2 : 8;
-  if (m.shore && m.shore.idx.length) { const s = new THREE.Mesh(geom(m.shore), shoreMat); s.receiveShadow = true; t.grp.add(s); }
+  if (m.shore && m.shore.idx.length) { const s = new THREE.Mesh(geom(m.shore), shoreMat); s.receiveShadow = true; t.shorem = s; s.visible = m.core || !dropShores; t.grp.add(s); }
   if (m.water) { const w = new THREE.Mesh(geom({ pos: m.water.pos, idx: m.water.idx }), wMat); w.receiveShadow = true; const s = new THREE.Mesh(geom({ pos: m.water.spos, idx: m.water.sidx }), shoreMat); t.grp.add(w, s); }
   if (m.ctx) { t.ctxm = new THREE.Mesh(geom(m.ctx), ctxMat); t.grp.add(t.ctxm); }
   if (m.b) {
@@ -354,7 +358,7 @@ function carsStep(dt, px, py, low) {
 function pos(c) { const a = c.w.p[c.i - c.d], b = c.w.p[c.i], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || .01, t = Math.min(1, c.s / L), n = c.w.ow ? Math.max(1, c.w.n) : Math.max(1, c.w.n >> 1), o = c.w.ow ? (c.ln - (n - 1) / 2) * 3.1 : (c.ln + .5) * 3.1; return [a[0] + dx * t + dy / L * o, a[1] + dy * t - dx / L * o, Math.atan2(dy, dx), L]; }
 
 /* ---------- camera rig ---------- */
-const HOME = { x: -1450, y: -4200, dist: 5600, yaw: 29 * Math.PI / 180, pitch: .40 };
+const HOME = { x: -1700, y: -4550, dist: 3900, yaw: .50, pitch: .115 }; // from over the harbor, late in the day
 const rig = { mode: 'fly', ...HOME, gy: 0, vx: 0, vy: 0, tw: null, cruise: null, sx: 0, sy: 0, spitch: 0, eye: 0, bob: 0, z: 0, vz: 0, fly: false, air: false, sprint: false, map: touch }; // map: the drag-to-move map. Everywhere else the view follows the mouse
 const dirOf = (y, p, o) => o.set(Math.sin(y) * Math.cos(p), -Math.sin(p), -Math.cos(y) * Math.cos(p));
 const tmp = new THREE.Vector3(), ray = new THREE.Raycaster(), nd = new THREE.Vector2();
@@ -758,7 +762,7 @@ function buildLabels() { for (const l of labels) { const d = document.createElem
 const pv = new THREE.Vector3();
 function labelsStep() {
   const st = rig.mode === 'street' && above() < 90, used = []; const put = (el, x, h, y, show) => { if (show) { pv.set(x, h, -y).project(cam); show = pv.z < 1 && Math.abs(pv.x) < .97 && Math.abs(pv.y) < .95; } if (!show) { if (el._o !== 0) { el.style.opacity = 0; el.style.visibility = 'hidden'; el._o = 0; } return; } const X = (pv.x + 1) / 2 * innerWidth, Y = (1 - pv.y) / 2 * innerHeight; if (el !== LE.pin) { const w = el._w || (el._w = el.offsetWidth || 90); for (const u of used) if (Math.abs(u[0] - X) < (u[2] + w) / 2 + 8 && Math.abs(u[1] - Y) < 26) { el.style.opacity = 0; el.style.visibility = 'hidden'; el._o = 0; return; } used.push([X, Y, w]); } el.style.transform = `translate(${X.toFixed(1)}px,${Y.toFixed(1)}px) translate(-50%,-100%)`; if (el._o !== 1) { el.style.opacity = 1; el.style.visibility = 'visible'; el._o = 1; } };
-  for (const [d, l] of LE) { const D = Math.hypot(l[1] - cam.position.x, l[2] + cam.position.z, cam.position.y); put(d, l[1], height(l[1], l[2]) + l[3] + (l[4] ? 40 : 14), l[2], showLabels && !st && (l[4] ? D < 9000 && D > 900 : D < 5200)); }
+  for (const [d, l] of LE) { const D = Math.hypot(l[1] - cam.position.x, l[2] + cam.position.z, cam.position.y); put(d, l[1], height(l[1], l[2]) + l[3] + (l[4] ? 40 : 14), l[2], showLabels && !st && (l[4] ? D < 9000 && D > 900 : D < 3600)); }
   if (pin) { const D = Math.hypot(pin[1] - cam.position.x, pin[2] + cam.position.z); LE.pin.textContent = pin[0]; put(LE.pin, pin[1], height(pin[1], pin[2]) + clamp(D * .08, 7, 60), pin[2], performance.now() - pin[3] < 16000); }
 }
 let tipT = 0;
@@ -792,17 +796,25 @@ function street(lo, la, deg) { const [x, y] = LLG(lo, la); if (rig.mode === 'str
 
 /* ---------- main loop ---------- */
 const dbg = { pause: false };
+const boats = makeBoats(scene, calm);
 const crowd = makeCrowd(scene, movers, touch, height, isSolid, west); let tsq = null;
 let last = performance.now(), fr = 0, frT = last, k250 = 0;
+// Keep it smooth on any machine: drop to plain screen resolution first, then the mirror in the water, soft shading and edge smoothing, and only then go below screen resolution. Climb back when there is room.
+let ql = 0, qUp = 0, qLock = 9;
+function ease(f, now) {
+  const mx = Math.min(devicePixelRatio || 1, touch ? 1.5 : 1.75), q = d => { ql += d; post.water = ql < 1; post.quality = ql < 2 ? 2 : 1; post.ao = ql < 2; post.msaa = ql < 3 ? 4 : 2; };
+  if (f < 26) { if (dpr > 1.01) dpr = Math.max(1, dpr * .82), size(); else if (post && ql < 3) { if (now - qUp < 9000) qLock = ql + 1; q(1); } else if (dpr > .7) dpr = Math.max(.7, dpr * .82), size(); }
+  else if (f > 55) { if (dpr < Math.min(1, mx)) dpr = Math.min(1, dpr * 1.12), size(); else if (post && ql > 0 && ql - 1 !== qLock - 1) { q(-1); qUp = now; } else if (dpr < mx && !ql) dpr = Math.min(mx, dpr * 1.12), size(); }
+}
 function frame(now) {
   requestAnimationFrame(frame); const real = Math.min(.4, (now - last) / 1000), dt = Math.min(.06, real); last = now; if (document.hidden || dbg.stop) return;
   if (!opened) { fr = 0; frT = now; if (now < coverT) return; coverT = Infinity; setTimeout(() => { coverT = performance.now() + 1200; }); } // the loading screen covers the city: draw rarely, so the time goes to loading
-  if (++fr && now - frT > 2500 && !dbg.lock) { const f = fr * 1000 / (now - frT); fr = 0; frT = now; const mx = Math.min(devicePixelRatio || 1, touch ? 1.5 : 1.75); if (f < 26 && dpr > .7) { dpr = Math.max(.7, dpr * .82); size(); } else if (f > 55 && dpr < mx) { dpr = Math.min(mx, dpr * 1.12); size(); } } // before drawing: a resize clears the picture
+  if (++fr && now - frT > 2500 && !dbg.lock) { const f = fr * 1000 / (now - frT); fr = 0; frT = now; ease(f, now); } // before drawing: a resize clears the picture
   U.time.value = calm ? 0 : now / 1000; move(dt, real); place();
   if (rig.mode === 'fly') { const n = clamp(rig.dist * .03, .5, 40); if (Math.abs(n / cam.near - 1) > .15) { cam.near = n; cam.far = 45000; cam.updateProjectionMatrix(); } }
   const agl = cam.position.y - height(cam.position.x, -cam.position.z), st = rig.mode === 'street';
   if (st) { let n = agl > 6 ? .6 : .2; if (agl > 60) { let top = 0; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const t = tileAt(cam.position.x + i * TS, -cam.position.z + j * TS); if (t) top = Math.max(top, t.top || 0); } n = clamp((cam.position.y - top) * .25, .6, 40); } if (Math.abs(n / cam.near - 1) > .15) { cam.near = n; cam.far = 45000; cam.updateProjectionMatrix(); } }
-  scene.fog.density = st && agl < 500 ? lerp(.00022, .00012, agl / 500) : lerp(.00013, .000035, clamp(cam.position.y / 5000, 0, 1)); scene.fog.density *= wx.S.fog; wx.step(cam, cv.height);
+  scene.fog.density = st && agl < 500 ? lerp(.00016, .000075, agl / 500) : lerp(.000075, .000028, clamp(cam.position.y / 5000, 0, 1)); scene.fog.density *= wx.S.fog; wx.step(cam, cv.height); boats.step(dt, cam.position, U.time.value);
   if (win && stopWin.at && Math.hypot(rig.sx - stopWin.at[0], rig.sy - stopWin.at[1], rig.eye - stopWin.at[2]) > 2.5) stopWin(); // walked off
   if (now - k250 > 220) { k250 = now; stream(); hud(); tip(); lay.fresh(); if (west.step(cam.position.x, -cam.position.z, WT.every(k => tiles.has(k)))) shadowDirty = true; toDeck(); }
   const low = around(), rr = clamp(agl * 1.5, 42, 130), day = low && agl < 130 && U.night.value < .6; movers.begin(); movers.reach = day ? rr * 1.35 : 0; carsStep(dt, cam.position.x, -cam.position.z, low); crowd.step(dt, cam, traffic && low && agl < 120, nearStores, st && agl < 4, calm); movers.end();
@@ -821,10 +833,11 @@ async function start() {
   blocksAll = queue.length; requestAnimationFrame(frame); pump();
   loadGround(touch).catch(e => console.warn('Street textures did not load: ' + e.message));
   loadWalls(touch).catch(e => console.warn('Wall photos did not load: ' + e.message));
+  wide.load().then(() => { shadowDirty = true; dropShores = true; for (const t of tiles.values()) if (!t.core && t.shorem) t.shorem.visible = false; }).catch(e => console.warn('The photos of the surroundings did not load: ' + e.message));
   loadLogos().catch(e => console.warn('The shop logos did not load: ' + e.message));
   timesSquare(scene, touch, calm).then(t => { tsq = t; crowd.plaza = t.D.q; }).catch(e => console.warn('Times Square screens did not load: ' + e.message));
   let br, big;[streets, roads, subway, labels, br, big] = await Promise.all(['streets.json', 'roads.json', 'subway.json', 'labels.json', 'bridges.json', 'big.json'].map(J)); indexStreets(); buildLabels();
   const w = setInterval(() => { if (blocksDone >= blocksAll) { clearInterval(w); buildBridges(br, big); shadowDirty = true; toGoal(); if (!touch) legend(true); } }, 200);
 }
-window.__m = { wx, lay, viewLink, openWindow, views, get win() { return win; }, post, life, west, dbg, rig, hit, storeHit, tiles, cam, enterStreet, goTo, setHour, renderer, startCruise, show, crowd, get tsq() { return tsq; }, CAR, fleet, movers, U, get look() { return look; }, setMap, above, floorAt, roofAt, get done() { return blocksDone >= blocksAll; }, street, height };
+window.__m = { ease, boats, wide, wx, lay, viewLink, openWindow, views, get win() { return win; }, post, life, west, dbg, rig, hit, storeHit, tiles, cam, enterStreet, goTo, setHour, renderer, startCruise, show, crowd, get tsq() { return tsq; }, CAR, fleet, movers, U, get look() { return look; }, setMap, above, floorAt, roofAt, get done() { return blocksDone >= blocksAll; }, street, height };
 start().catch(e => { console.error(e); fail(location.protocol === 'file:' ? 'Open this through a web server. Browsers block the data files when the page is opened straight from disk.' : 'The map data did not load (' + e.message + '). Reload to try again.'); });
