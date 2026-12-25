@@ -234,11 +234,11 @@ def main():
         if b not in loc:continue
         ox_,oy_=x,y;x,y,a,w,o_=snap(b,x,y,a,w);sn_[o_]+=1;sn_[2]+=math.hypot(x-ox_,y-oy_)>.25
         i,j,bi=loc[b];st[i,j]+= [[n,g,int(round((x-i*TS)*10)),int(round((y-j*TS)*10)),int(round(a*1000)),int(round(w*10)),bi,pr]]
-        psr.append((n,g,x,y))
+        if n:psr.append((n,g,x,y))
     print('stores unsnapped/snapped/moved',sn_,flush=True)
     ovr=collections.defaultdict(list)
     for n,g,x,y,b in PLC['over']:
-        if b in loc:i,j,bi=loc[b];ovr[i,j].append([n,g,bi]);psr.append((n,g,x,y))
+        if b in loc:i,j,bi=loc[b];ovr[i,j].append([n,g,bi]);n and psr.append((n,g,x,y))
     # trees
     tr=collections.defaultdict(list);pts=[]
     con=('Pinus','Picea','Taxus','Juniperus','Thuja','Abies','Cedrus','Tsuga','Ilex','Chamaecyparis','Cryptomeria','Metasequoia','Taxodium');sm=('Prunus','Pyrus','Malus','Cornus','Cercis','Magnolia','Crataegus','Amelanchier','Syringa','Lagerstroemia')

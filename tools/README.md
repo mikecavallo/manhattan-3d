@@ -15,7 +15,9 @@ pip install numpy scipy shapely pyproj requests duckdb osmium rasterio pillow
 | `img.py` | NYC 2024 orthoimagery | roof photos |
 | `terrain.py`, `chm.py` | NYC elevation points, Meta/WRI canopy height | ground and tree heights |
 | `bld.py` | all of the above | one mesh per building |
-| `ground.py`, `places.py` | | parks, streets, water, storefront positions |
+| `ground.py` | | parks, streets, water |
+| `places.py` | permits, licenses, inspections, the storefront registry, FDIC, OpenStreetMap, Overture | which shops are open, and where each one's front is. Run `places.py get` first |
+| `restock.py` | `places.py` output | swaps the shops on a finished map without rebuilding the city |
 | `pack.py`, `ortho.py`, `finish.py` | | the tiles the page loads |
 | `times_square.py` | building walls | position and size of every Times Square screen (`tsq.json`) |
 | `ads.py` | Lorem Picsum (Unsplash license) | photos behind the invented ads |
@@ -25,6 +27,14 @@ pip install numpy scipy shapely pyproj requests duckdb osmium rasterio pillow
 | `facts.py` | NYC Finance, ACRIS, HPD, DOB, 311, DHCR, StreetEasy | the building records (`f/`, `facts.json`): owner, sales, rent, upkeep. Needs `pdftotext`. Run `facts.py get` first |
 
 `bld.py` has a short list of hand fixes (`FIXH`, the Vessel) for wrong heights in the city file.
+
+## How shops are chosen
+
+`places.py` treats every list as evidence, not as truth. Each shop collects points: a health permit, a state food, liquor, salon or tobacco license, a city license, an FDIC branch, a city inspection that found it open. Recent OpenStreetMap edits count for more than old ones, and web listings count by how often each publisher turned out right against inspections. A closed inspection, a surrendered license, or a restaurant with no permit counts against it. Shops above the line go on the map.
+
+The city's storefront registry then says how many shops each building has. If the map has fewer names than that, the rest are drawn with a blank sign. Storefronts reported empty are drawn empty.
+
+`HOLDOUT=1` hides half of the city's inspections from the build, so the result can be graded against shops it never saw.
 
 ## Change the Times Square ads
 

@@ -253,3 +253,221 @@ Samsung|ffffff|si:samsung,1428a0
 Tesla|0c0c0c|si:tesla,ffffff|TESLA,ffffff|0c0c0c si:tesla,ffffff
 Fila|ffffff|si:fila,002d62
 Peloton|0c0c0c|si:peloton,ffffff|Peloton,ffffff|0c0c0c si:peloton,ffffff
+Gristedes|ffffff|a,t|||
+Charlotte Tilbury|ffffff|a,t|||
+Venchi|ffffff|a,k|||
+Neuhaus|ffffff|a,t|||
+Life Time|1c1d20|a,k|||
+Kung Fu Tea|ffffff|a,k|||
+OceanFirst Bank|ffffff|a,t|||
+Snipes|ffffff|a,k|||
+Bottega Veneta|ffffff|a,k|||
+Moleskine|ffffff|a,k|||
+The Food Emporium|ffffff|a,k|||
+Theory|ffffff|a,k|||
+Moscot|fff79a|a,t|||
+Jo Malone London|ffffff|a,t|||
+Carolina Herrera|ffffff|a,k|||
+Smashburger|ffffff|a,t|||
+Isabel Marant|ffffff|a,k|||
+The Capital Grille|ffffff|a,k|||
+Eataly|ffffff|a,k|||
+Barcade|ffffff|a,t|||
+Wagamama|ffffff|a,k|||
+Bang & Olufsen|ffffff|a,k|||
+Fairway Market|ffffff|a,k|||
+Birkenstock|ffffff|a,k|||
+The RealReal|ffffff|a,k|||
+East West Bank|ffffff|a,k|||
+Hampton Inn|ffffff|a,k|||
+Zimmermann|ffffff|a,t|||
+Johnston & Murphy|ffffff|a,t|||
+Versace|ffffff|a,k|||
+Dolce & Gabbana|ffffff|a,k|||
+Wolford|ffffff|a,k|||
+Sushiro|ffffff|a,k|||
+Miniso|ffffff|a,k|||
+The Row|ffffff|a,k|||
+Marni|ffffff|a,k|||
+Hollister|ffffff|a,t|||
+Longchamp|ffffff|a,k|||
+Amalgamated Bank|ffffff|a,k|||
+Granado|ffffff|a,k|||
+Ferragamo|ffffff|a,k|||
+Aveda|ffffff|a,k|||
+Casper|ffffff|a,k|||
+Qahwah House|ffffff|a,k|||
+Apple Store|ffffff|a,k|||
+Bergdorf Goodman|ffffff|a,k|||
+Holiday Inn|ffffff|a,k|||
+Angelina|ffffff|a,k|||
+Sandro|ffffff|a,t|||
+Saravanaa Bhavan|ffffff|a,k|||
+Raymour & Flanigan|4e245e|a,t|||
+Audi|ffffff|a,k|||
+On|ffffff|a,k|||
+TAG Heuer|ffffff|a,k|||
+Camper|ffffff|a,k|||
+Armani Exchange|ffffff|a,k|||
+Balenciaga|ffffff|a,k|||
+Salomon|ffffff|a,k|||
+FAO Schwarz|ffffff|a,t|||
+Acne Studios|ffffff|a,k|||
+Morton's The Steakhouse|ffffff|a,t|||
+Daniel Wellington|ffffff|a,k|||
+Moxy|ffffff|a,k|||
+Tom Ford|ffffff|a,k|||
+J. Mendel|ffffff|a,t|||
+Agent Provocateur|ffffff|a,k|||
+Sotheby's|ffffff|a,k|||
+Breguet|ffffff|a,k|||
+Shiseido|ffffff|a,k|||
+Calvin Klein|ffffff|a,k|||
+Aloft|ffffff|a,k|||
+PacSun|ffffff|a,t|||
+Nordstrom Rack|ffffff|a,k|||
+Sunspel|ffffff|a,k|||
+Brandy Melville|ffffff|a,k|||
+Jean Louis David|040404|a,t|||
+Ladurée|ffffff|a,k|||
+Blimpie|ffffff|a,k|||
+citizenM|ffffff|a,k|||
+Celine|ffffff|a,k|||
+Regal Cinemas|ffffff|a,k|||
+Proenza Schouler|000000|a,t|||
+Loro Piana|ffffff|a,t|||
+Navy Federal Credit Union|ffffff|a,k|||
+Alex Mill|ffffff|a,t|||
+Harry Winston|ffffff|a,t|||
+BP|ffffff|a,k|||
+Omega|ffffff|a,k|||
+Breitling|ffffff|a,t|||
+Bvlgari|ffffff|a,k|||
+Shell|ffffff|a,k|||
+Aldi|ffffff|a,k|||
+B&H Photo Video|be2c26|a,k|||
+Ben & Jerry's|ffffff|a,k|||
+Blancpain|ffffff|a,k|||
+Bogner|ffffff|a,k|||
+Comme des Garçons|ffffff|a,k|||
+Crocs|ffffff|a,k|||
+Ethan Allen|ffffff|a,k|||
+Everlane|ffffff|a,111111|||
+Fritz Hansen|ffffff|a,k|||
+Garage|ffffff|a,k|||
+Hickey Freeman|ffffff|a,k|||
+Hyatt|ffffff|a,k|||
+Jovani|ffffff|a,t|||
+Mandarin Oriental Hotel Group|1c1d20|a,k|||
+Marimekko|ffffff|a,k|||
+Massage Envy|ffffff|a,k|||
+Moschino|ffffff|a,k|||
+Poltrona Frau|838584|a,t|||
+Printemps|1c1d20|a,k|||
+Ramada|ffffff|a,k|||
+Red Roof Inn|ffffff|a,k|||
+Restoration Hardware|ffffff|a,k|||
+The Black Tux|ffffff|a,k|||
+Thomas Pink|ffffff|a,t|||
+Tod's|ffffff|a,k|||
+Tommy Bahama|ffffff|a,k|||
+Tous Jewelry|ffffff|a,k|||
+Woolrich|ffffff|a,k|||
+Zegna|ffffff|a,k|||
+A. Lange & Söhne|ffffff|a,k|||
+Akris|ffffff|a,k|||
+Barbour|ffffff|a,k|||
+Bob's Discount Furniture|ffffff|a,t|||
+Brilliant Earth|ffffff|a,k|||
+Canali|ffffff|a,k|||
+Clarks|ffffff|a,k|||
+Clinique Laboratories|ffffff|a,k|||
+Etro|ffffff|a,k|||
+Flying Tiger Copenhagen|ffffff|a,k|||
+H. Stern|ffffff|a,k|||
+Hanmi Bank|ffffff|a,k|||
+Helmut Lang|ffffff|a,t|||
+Herman Miller|ffffff|a,k|||
+Hotel Chelsea|ffffff|a,k|||
+Jil Sander|ffffff|a,k|||
+Lane Bryant|ffffff|a,k|||
+Maison Margiela|ffffff|a,k|||
+Mikimoto|ffffff|a,k|||
+Oscar de la Renta|ffffff|a,k|||
+Red Mango|ffffff|a,k|||
+Richard Mille|ffffff|a,k|||
+See's Candies|ffffff|a,k|||
+Shinola|ffffff|a,k|||
+State Bank of India|ffffff|a,k|||
+Stella McCartney|ffffff|a,k|||
+Stüssy|000000|a,t|||
+Vacheron Constantin|ffffff|a,k|||
+Vitsœ|ffffff|a,k|||
+Vivienne Westwood|ffffff|a,k|||
+Yotel|ffffff|a,k|||
+Alo Yoga|ffffff|a,k|||
+Axel Arigato|ffffff|a,k|||
+Bernardaud|ffffff|a,k|||
+Best Western|ffffff|a,k|||
+Bloch|ffffff|a,t|||
+Carhartt|ffffff|a,k|||
+Carter's|ffffff|a,k|||
+Chopard|ffffff|a,k|||
+Clarins|b40024|a,t|||
+Courreges|ffffff|a,k|||
+Delta Hotels by Marriott|ffffff|a,k|||
+Desigual|ffffff|a,k|||
+Embassy Suites by Hilton|ffffff|a,k|||
+G-Star RAW|ffffff|a,k|||
+Galia Lahav|ffffff|a,k|||
+Grand Seiko|ffffff|a,k|||
+Herschel Supply|ffffff|a,k|||
+HomeGoods|ffffff|a,t|||
+Hublot|ffffff|a,k|||
+Kenzo|ffffff|a,k|||
+Lindt|1c1d20|a,k|||
+Marina Rinaldi|ffffff|a,k|||
+Missoni|ffffff|a,k|||
+Orvis|ffffff|a,k|||
+Paul Stuart|ffffff|a,k|||
+Philipp Plein|ffffff|a,t|||
+Polo Ralph Lauren|ffffff|a,k|||
+Pomellato|ffffff|a,k|||
+Rothy's|ffffff|a,k|||
+Saks Fifth Avenue|ffffff|a,k|||
+Stone Island|ffffff|a,k|||
+Sur La Table|ffffff|a,k|||
+Talbots|ffffff|a,k|||
+Tecovas|ffffff|a,k|||
+The Standard, East Village|ee2324|a,t|||
+TownePlace Suites|ffffff|a,k|||
+Veja|ffffff|a,k|||
+Vitra|ffffff|a,k|||
+Wilson|ffffff|a,k|||
+Zumiez|ffffff|a,k|||
+Abacus Federal Savings Bank|ffffff|a,k|||
+Alpha Industries|ffffff|a,k|||
+Au Bon Pain|1c1d20|a,k|||
+Balmain|ffffff|a,k|||
+California Closets|ffffff|a,t|||
+Dover Street Market|ffffff|a,t|||
+Famous Footwear|ffffff|a,k|||
+Homewood Suites by Hilton|ffffff|a,k|||
+Insta360|ffffff|a,k|||
+Intesa Sanpaolo|ffffff|a,k|||
+Jacquemus|ffffff|a,k|||
+Kenneth Cole|ffffff|a,k|||
+Knoll|ffffff|a,k|||
+Miu Miu|ffffff|a,k|||
+Montblanc|ffffff|a,k|||
+OshKosh B'Gosh|ffffff|a,k|||
+Rejuvenation|ffffff|a,k|||
+Residence Inn|ffffff|a,k|||
+Saatva|ffffff|a,k|||
+Scotch & Soda|ebd1b8|a,t|||
+Sofitel|ffffff|a,k|||
+Superga|ffffff|a,k|||
+Ted Baker|ffffff|a,k|||
+The Bank of New York Mellon|ffffff|a,k|||
+The Carlyle|ffffff|a,k|||
+W Hotels|ffffff|a,k|||

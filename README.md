@@ -1,6 +1,6 @@
 # Manhattan in 3D
 
-All of Manhattan in a browser tab. 45,600 buildings at their surveyed positions and heights, the real street grid, the parks, the bridges, and about 36,700 named shops and businesses. Fly over it, drop to the sidewalk, and walk.
+All of Manhattan in a browser tab. 45,600 buildings at their surveyed positions and heights, the real street grid, the parks, the bridges, and about 41,000 named shops and businesses. Fly over it, drop to the sidewalk, and walk.
 
 ![Hudson Yards from the air: the rail yard full of trains, the Vessel, and the High Line](docs/hudson-yards.jpg)
 
@@ -93,7 +93,7 @@ Walls are drawn per pixel, with recessed windows, sills, air conditioners and li
 
 ### Shops with their own signs
 
-About 250 chains carry their real logo over the window, and 90 of them also on a sign that hangs over the sidewalk. Everyone else gets a lettered sign with their name. Signs light up at night.
+About 450 brands carry their real logo over the window, and 90 of them also on a sign that hangs over the sidewalk. Everyone else gets a lettered sign with their name. Signs light up at night.
 
 ![A Chick-fil-A corner at night, with T-Mobile and McDonald's down the block](docs/shops.jpg)
 
@@ -136,7 +136,20 @@ This is the part worth reading before you trust a detail.
 
 **Measured.** Building footprints, heights and most roof shapes. Streets, sidewalks, parks, shoreline, terrain, bridges, subway entrances, hydrants, trees. Rooftops use 2024 aerial photos.
 
-**Listed.** Shop names and places, from OpenStreetMap, city restaurant inspections and Overture Maps, downloaded in December 2026. Shops open and close every week. Some will be wrong, missing, or one door off. Checked in December 2026: 94% of restaurants the city has inspected appear in the right building, and 84% of buildings with an occupied storefront in the city's 2025 storefront registry show at least one shop. By count, the map has names for at most 75% of those storefronts. It also still shows a shop in about half of the 499 buildings whose storefronts were all reported empty.
+**Listed.** Shops. 31,200 named storefronts, 9,900 more businesses listed on a building's card (upper floors, or more names than the building has room for), 2,900 occupied storefronts with a blank sign because no list gives a name we trust, and 3,000 storefronts reported empty, drawn empty. A shop is on the map when the evidence says it is open: city health permits and inspections, state food, liquor, salon, tobacco and lottery licenses, bank branches, OpenStreetMap and Overture Maps, all downloaded in December 2026. The city's storefront registry says how many shops each building has.
+
+How good is it? Checked against city records:
+
+| Check | Result |
+| --- | --- |
+| Buildings with an occupied storefront (2025 registry) that show one | 99.8% |
+| Occupied storefronts that have a name on the map | up to 75% |
+| Inspected restaurants named in the right building | 93% |
+| Shops a city inspector found open in 2026, named in the right building | 80% |
+| The same check on inspections hidden from the build | 60% |
+| Shops an inspector found closed that still show | 16% |
+
+The hidden check is the fair one for shops no inspector has visited. It is also strict: many inspections carry a company name that is not on the sign, and those count as misses. Shops open and close every week, so no list like this is ever fully right.
 
 **Built by hand.** The landmarks. Main dimensions follow the survey or published figures. Statues and small ornament are simplified.
 
@@ -210,6 +223,9 @@ The building records age fastest, and refreshing them does not touch the 3D data
 | Asking rents by neighborhood | [StreetEasy](https://streeteasy.com/blog/data-dashboard/) | Credit required. Ask them before commercial use |
 | Roof shapes | [NYC 3-D Building Model](https://data.cityofnewyork.us/d/tnru-abg2) | NYC Open Data terms |
 | Streets, bridges, building parts, shops, High Line, rail tracks | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) | ODbL |
+| Food store, liquor, salon, tobacco, lottery and cannabis licenses | [State of New York](https://data.ny.gov) | Open NY terms |
+| Business licenses, inspections, storefront registry | [NYC Open Data](https://opendata.cityofnewyork.us): DCWP, Finance | NYC Open Data terms |
+| Bank branches | [FDIC BankFind](https://banks.data.fdic.gov) | Public domain |
 | Places | [Overture Maps Foundation](https://overturemaps.org) | CDLA Permissive 2.0 and source terms |
 | Subway entrances | MTA | MTA open data terms |
 | Tree canopy heights | Meta and World Resources Institute | CC BY 4.0 |

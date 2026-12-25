@@ -159,7 +159,7 @@ export function treeMaterial(far) {
 }
 
 // Storefront: glass, door, mullions and a sign band whose text comes from an atlas.
-// Brand artwork: one sheet of 408x102 signs, five to a row, then 160x160 hanging signs, twelve to a row (tools/logos).
+// Brand artwork: one sheet of 408x102 signs, ten to a row, then 160x160 hanging signs, twenty-five to a row (tools/logos).
 export const LOGO = { sheet: { value: null }, size: { value: new THREE.Vector3(2048, 6484, 5202) } };
 const LOGOF = `uniform sampler2D tLogo;uniform vec3 logoS;vec3 cellAt(vec2 o,vec2 d,vec2 q,float px){vec2 p=o+vec2(clamp(q.x,.006,.994)*d.x,(1.-clamp(q.y,.012,.988))*d.y);return textureLod(tLogo,vec2(p.x/logoS.x,1.-p.y/logoS.y),clamp(log2(max(px,1e-3)),0.,3.)).rgb;}`;
 export function storeMaterial(atlas, cols, rows) {
@@ -186,11 +186,12 @@ ${NOISE}${GLOW}${LOGOF}
           float dep=vn(vec2(vP.x*1.7+sd*40.,vP.y*2.3));
           float up=smoothstep(.3,2.7,vP.y),shelf=step(.72,fract(vP.y*1.9+sd*3.))*step(vP.y,1.9);vec3 inn=mix(vec3(.05,.045,.04),mix(vec3(.46,.37,.27),vC,.25),dep*dep*.75)*(.45+.55*up)*(1.-.45*shelf);
           c=mix(frame,inn,g*vF);sR=mix(.5,.12,g);
-          sE+=mix(vec3(1.,.76,.47),vec3(.86,.93,1.),step(.7,sd))*g*vF*(.035+night*(.10+.5*up*(.4+.6*dep))*(1.-.6*shelf));
+          sE+=mix(vec3(1.,.76,.47),vec3(.86,.93,1.),step(.7,sd))*g*vF*(.035+night*(.10+.5*up*(.4+.6*dep))*(1.-.6*shelf))*step(kind,.2);
+          if(kind>.2){float pp=step(.03,abs(fract(vP.x*.78+sd)-.5)*2.)*(.86+.14*dep);c=mix(frame,mix(vec3(.46,.36,.25),vec3(.62,.61,.58),step(.5,sd))*pp,g*vF);sR=mix(.5,.85,g);} // empty shop: paper over the glass
         } else if(vP.y<ty){
           c=vC;float e=br(vP.y,by+.04,ty-.04,f.y)*br(vP.x,.04,w-.04,f.x);c=mix(vC*.6,vC,e);
           if(slot<-50.&&vF>.5){ // a chain's own sign, 3.2 m wide where the shop front allows it
-            float id=-slot-100.;vec2 o=vec2(mod(id,5.)*408.,floor(id/5.)*102.),d=vec2(408.,102.);float W=min(3.35,w-.16),H=W*.25;vec2 q=vec2((vP.x-w*.5)/W+.5,(vP.y-(by+ty)*.5)/H+.5);
+            float id=-slot-100.;vec2 o=vec2(mod(id,10.)*408.,floor(id/10.)*102.),d=vec2(408.,102.);float W=min(3.35,w-.16),H=W*.25;vec2 q=vec2((vP.x-w*.5)/W+.5,(vP.y-(by+ty)*.5)/H+.5);
             c=cellAt(o,d,clamp(q,0.,1.),max(f.x/W*408.,f.y/H*102.));vec2 k=step(vec2(0.),q)*step(q,vec2(1.));if(k.x*k.y<.5)c=cellAt(o,d,vec2(.0),1.);c*=.93;sE+=c*night*.5;
           }
           if(slot>=0.&&vF>.5){
@@ -219,7 +220,7 @@ export function bladeMaterial() {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float iB;attribute float aS;varying vec3 vQ;varying float vB;varying vec3 vWp;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvB=iB;vQ=vec3(.5-position.z*sign(normal.x),position.y+.5,aS*step(.5,abs(normal.x)));vWp=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vQ;varying float vB;varying vec3 vWp;uniform float night;vec3 sE=vec3(0.);${LOGOF}\n${GLOW}`)
-      .replace('#include <color_fragment>', `vec3 c=vec3(.07,.075,.08);if(vQ.z>.5){float id=floor(vB+.5);vec2 q=vQ.xy,f=fwidth(q);c=cellAt(vec2(mod(id,12.)*160.,logoS.z+floor(id/12.)*160.),vec2(160.),q,max(f.x,f.y)*160.)*.93;sE+=c*night*.75;}diffuseColor.rgb=c;`)
+      .replace('#include <color_fragment>', `vec3 c=vec3(.07,.075,.08);if(vQ.z>.5){float id=floor(vB+.5);vec2 q=vQ.xy,f=fwidth(q);c=cellAt(vec2(mod(id,25.)*160.,logoS.z+floor(id/25.)*160.),vec2(160.),q,max(f.x,f.y)*160.)*.93;sE+=c*night*.75;}diffuseColor.rgb=c;`)
       .replace('#include <emissivemap_fragment>', '{vec3 gn=normalize(cross(dFdx(vWp),dFdy(vWp)));totalEmissiveRadiance+=sE+diffuseColor.rgb*(glowAt(vWp,gn,.03)*.8+vec3(1.,.74,.46)*night*.16);}');
   };
   m.customProgramCacheKey = () => 'blade';

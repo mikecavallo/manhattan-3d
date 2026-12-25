@@ -49,7 +49,7 @@ for t in T:
             ib,_,rest=t[4].partition(' ');s2,_,tr2=rest.rpartition(',');c=Image.new('RGBA',(IC,IC),(*H(ib),255));rd=1 if t[5]=='r' else 0;put(c,fit(art(s2,tr2,name),*((IC*.7,)*2 if rd else (IC*.84,)*2)),IC/2,IC/2);ic=len(icons);icons.append(c)
     except Exception as e:print('!!',name,repr(e)[:120]);continue
     rows.append((name,names,cell,ic,rd,bg,t[2].split(',')[0]))
-SW,SH,PER=408,102,5;IPR=12;NR=-(-len(rows)//PER);IR=-(-len(icons)//IPR);W=2048;HT=NR*SH+IR*IC;HT+=-HT%4;sh=Image.new('RGB',(W,HT),(20,20,20))
+SW,SH,PER=408,102,10;IPR=25;NR=-(-len(rows)//PER);IR=-(-len(icons)//IPR);W=4096;HT=NR*SH+IR*IC;HT+=-HT%4;sh=Image.new('RGB',(W,HT),(20,20,20))
 for i,r in enumerate(rows):sh.paste(r[2].convert('RGB').resize((SW,SH),Image.LANCZOS),(i%PER*SW,i//PER*SH))
 for i,c in enumerate(icons):sh.paste(c.convert('RGB'),(i%IPR*IC,NR*SH+i//IPR*IC))
 sh.save(OUT+'/logos.webp',quality=86,method=6);json.dump(dict(size=[W,HT],cell=[SW,SH,PER],icon=[IC,IPR],top=NR*SH,brands=[[r[1],r[5],r[3],r[4]] for r in rows]),open(OUT+'/logos.json','w'),ensure_ascii=False,separators=(',',':'))
