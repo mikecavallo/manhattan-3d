@@ -15,24 +15,24 @@ function spray() { // left half: leaves, right half: the same twigs bare
   const im = x.getImageData(0, 0, S * 2, S), d = im.data; for (let i = 0; i < d.length; i += 4) if (d[i + 3] < 12) { const b = (i / 4 % (S * 2)) >= S; d[i] = b ? 104 : 80; d[i + 1] = b ? 90 : 94; d[i + 2] = b ? 74 : 50; }
   const t = new THREE.DataTexture(new Uint8Array(d.buffer), S * 2, S, THREE.RGBAFormat); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; t.needsUpdate = true; return t;
 }
-function leafTree(seed, tall, cards) {
+function leafTree(seed, tall, cards, bush) { // bush: the same sprays in a low dome, no trunk
   const P = [], N = [], C = [], T = [], I = [], r = rng(seed); let n = 0;
   const limb = (a, b, ra, rb, k) => { // tapered tube between two points
     const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A).normalize(), u = new THREE.Vector3(1, 0, .3).cross(d).normalize(), v = d.clone().cross(u);
     for (const [p, R] of [[A, ra], [B, rb]]) for (let i = 0; i <= k; i++) { const t = i / k * 6.2832, x = u.clone().multiplyScalar(Math.cos(t)).addScaledVector(v, Math.sin(t)); P.push(p.x + x.x * R, p.y + x.y * R, p.z + x.z * R); N.push(x.x, x.y, x.z); C.push(.105, .088, .070); T.push(.004, .004); }
     for (let i = 0; i < k; i++) I.push(n + i, n + i + 1, n + k + 1 + i, n + i + 1, n + k + 2 + i, n + k + 1 + i); n += 2 * (k + 1);
   };
-  limb([0, -.02, 0], [.006, .30, .004], .0165, .0115, 7); limb([.006, .30, .004], [-.004, .62, 0], .0115, .005, 6);
-  const K = [], m = tall ? 11 : 13; for (let i = 0; i < m; i++) { const a = i * 2.399 + r() * .5, e = i / (m - 1), R = (tall ? .19 : .235) * Math.sqrt(Math.max(.05, 1 - Math.pow(2 * e - .92, 2))), p = [Math.cos(a) * R, (tall ? .38 : .44) + e * (tall ? .54 : .44), Math.sin(a) * R]; K.push(p); if (i < 9) { const s = .26 + e * .3; limb([0, s, 0], [p[0] * .8, p[1] - .03, p[2] * .8], .0075, .0022, 4); } }
-  const q = new THREE.Quaternion(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), c = new THREE.Vector3(0, .52, 0), o = new THREE.Vector3();
+  if (!bush) limb([0, -.02, 0], [.006, .30, .004], .0165, .0115, 7), limb([.006, .30, .004], [-.004, .62, 0], .0115, .005, 6);
+  const K = [], m = tall ? 11 : 13; if (bush) for (let i = 0; i < m; i++) { const a = i * 2.399, e = i / (m - 1), R = .36 * Math.sqrt(1 - e * e * .9); K.push([Math.cos(a) * R, .16 + e * .56, Math.sin(a) * R]); } else for (let i = 0; i < m; i++) { const a = i * 2.399 + r() * .5, e = i / (m - 1), R = (tall ? .19 : .235) * Math.sqrt(Math.max(.05, 1 - Math.pow(2 * e - .92, 2))), p = [Math.cos(a) * R, (tall ? .38 : .44) + e * (tall ? .54 : .44), Math.sin(a) * R]; K.push(p); if (i < 9) { const s = .26 + e * .3; limb([0, s, 0], [p[0] * .8, p[1] - .03, p[2] * .8], .0075, .0022, 4); } }
+  const q = new THREE.Quaternion(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), c = new THREE.Vector3(0, bush ? .1 : .52, 0), o = new THREE.Vector3();
   for (let i = 0; i < cards; i++) {
-    const k = K[i % m], a = r() * 6.283, b = Math.acos(2 * r() - 1), R = .085 * Math.cbrt(r() + .1); o.set(k[0] + R * Math.sin(b) * Math.cos(a), k[1] + R * Math.cos(b) * .9, k[2] + R * Math.sin(b) * Math.sin(a));
-    Z.copy(o).sub(c).normalize().add(X.set(r() - .5, r() - .2, r() - .5).multiplyScalar(1.5)).normalize(); q.setFromUnitVectors(Y.set(0, 0, 1), Z); const sp = r() * 6.283, h = .105 + r() * .045;
+    const k = K[i % m], a = r() * 6.283, b = Math.acos(2 * r() - 1), R = (bush ? .15 : .085) * Math.cbrt(r() + .1); o.set(k[0] + R * Math.sin(b) * Math.cos(a), k[1] + R * Math.cos(b) * .9, k[2] + R * Math.sin(b) * Math.sin(a));
+    Z.copy(o).sub(c).normalize().add(X.set(r() - .5, r() - .2, r() - .5).multiplyScalar(1.5)).normalize(); q.setFromUnitVectors(Y.set(0, 0, 1), Z); const sp = r() * 6.283, h = (.105 + r() * .045) * (bush ? 1.9 : 1);
     X.set(Math.cos(sp), Math.sin(sp), 0).applyQuaternion(q); Y.set(-Math.sin(sp), Math.cos(sp), 0).applyQuaternion(q); const f = r() < .5 ? 0 : 1;
     for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
       const x = o.x + (X.x * sx + Y.x * sy) * h, y = o.y + (X.y * sx + Y.y * sy) * h, z = o.z + (X.z * sx + Y.z * sy) * h; P.push(x, y, z);
-      const l = new THREE.Vector3(x, y - .58, z).normalize().addScaledVector(Z, .35).normalize(); N.push(l.x, l.y, l.z);
-      const ao = Math.min(1, .42 + Math.hypot(x, z) * 1.25 + Math.max(0, y - .55) * .75); C.push(ao, ao, ao); T.push(((sx + 1) / 2 === f ? .988 : .012) * .5, (sy + 1) / 2 * .976 + .012);
+      const l = new THREE.Vector3(x, y - (bush ? .1 : .58), z).normalize().addScaledVector(Z, .35).normalize(); N.push(l.x, l.y, l.z);
+      const ao = bush ? Math.min(1, .30 + y * .8 + Math.hypot(x, z) * .4) : Math.min(1, .42 + Math.hypot(x, z) * 1.25 + Math.max(0, y - .55) * .75); C.push(ao, ao, ao); T.push(((sx + 1) / 2 === f ? .988 : .012) * .5, (sy + 1) / 2 * .976 + .012);
     }
     I.push(n, n + 1, n + 2, n, n + 2, n + 3); n += 4;
   }
@@ -58,8 +58,10 @@ function leafMaterial(map) {
   m.customProgramCacheKey = () => 'leaf'; return m;
 }
 
+// one leaf texture and material for every leafy thing in the city
+let leafy = null; export const leaves = () => leafy ||= { mat: leafMaterial(spray()), tree: leafTree };
 export function makeStreet({ scene, pool, merge, box, cyl, mat, touch, height, isSolid, forTiles, treeM, treeC, fleet, SR }) {
-  const map = spray(), lm = leafMaterial(map), NT = touch ? 260 : 900;
+  const lm = leaves().mat, NT = touch ? 260 : 900;
   const trees = [pool(leafTree(11, false, touch ? 60 : 110), lm, NT), pool(leafTree(29, true, touch ? 54 : 96), lm, NT)]; for (const t of trees) t.setColorAt(0, new THREE.Color(1, 1, 1));
   const M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color();
 

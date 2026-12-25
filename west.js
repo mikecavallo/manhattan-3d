@@ -2,6 +2,9 @@
 // Deck, walkways, planting beds, old rails, columns and yard tracks follow the map. Plants, benches, people and which trains are in are made up.
 import * as THREE from './lib/three.module.js';
 import { addGlow, propMaterial, U } from './materials.js';
+import { leaves } from './street.js';
+
+const W1 = new THREE.Color(1, 1, 1);
 
 const RX = -2470, RY = -3470, RW = 780, RH = 1930; // the area the deck height map covers, one cell a metre
 export function makeWest({ scene, merge, box, cyl, blob, vcMat, leafMat, height, touch }) {
@@ -41,11 +44,12 @@ export function makeWest({ scene, merge, box, cyl, blob, vcMat, leafMat, height,
   const fill = (R, dz) => { const v = R.map(r => r.map(q => new THREE.Vector2(q[0], q[1]))), all = R.flat(), out = []; for (const f of THREE.ShapeUtils.triangulateShape(v[0], v.slice(1))) { let [a, b, c] = f.map(i => [all[i][0], all[i][1], all[i][2] + dz]); if ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) < 0) [b, c] = [c, b]; out.push([a, b, c]); } return out; };
   // things that only exist near the viewer: item = [x, y, z, turn, sx, sy, sz, colour, pitch]
   const M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), v = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color();
-  const near = (g, mat, items, R, cap, cast = true) => { const m = new THREE.InstancedMesh(g, mat, Math.min(cap, items.length) || 1); m.count = 0; m.frustumCulled = false; m.castShadow = cast; m.receiveShadow = true; m.setColorAt(0, c.set(0xffffff)); grp.add(m); sets.push({ m, items, R }); };
+  // drawn between R0 and R meters away, color times k
+  const near = (g, mat, items, R, cap, cast = true, R0 = 0, k = 1) => { const m = new THREE.InstancedMesh(g, mat, Math.min(cap, items.length) || 1); m.count = 0; m.frustumCulled = false; m.castShadow = cast; m.receiveShadow = true; m.setColorAt(0, c.set(0xffffff)); grp.add(m); sets.push({ m, items, R, R0, k }); };
   function refill(x, y) {
     px = x; py = y;
-    for (const o of sets) { const m = o.m, cap = m.instanceMatrix.count, R2 = o.R * o.R, L = []; for (const i of o.items) { const d = (i[0] - x) ** 2 + (i[1] - y) ** 2; if (d < R2) L.push([d, i]); } if (L.length > cap) { L.sort((a, b) => a[0] - b[0]); L.length = cap; }
-      L.forEach(([, i], n) => { e.set(0, i[3], i[8] || 0); m.setMatrixAt(n, M.compose(v.set(i[0], i[2], -i[1]), q.setFromEuler(e), s.set(i[4], i[5], i[6]))); m.setColorAt(n, c.set(i[7])); }); m.count = L.length; m.visible = L.length > 0; m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; }
+    for (const o of sets) { const m = o.m, cap = m.instanceMatrix.count, R2 = o.R * o.R, L = []; for (const i of o.items) { const d = (i[0] - x) ** 2 + (i[1] - y) ** 2; if (d < R2 && d >= o.R0 * o.R0) L.push([d, i]); } if (L.length > cap) { L.sort((a, b) => a[0] - b[0]); L.length = cap; }
+      L.forEach(([, i], n) => { e.set(0, i[3], i[8] || 0); m.setMatrixAt(n, M.compose(v.set(i[0], i[2], -i[1]), q.setFromEuler(e), s.set(i[4], i[5], i[6]))); c.set(i[7]); if (o.k !== 1) { c.multiplyScalar(o.k); c.lerp(W1, .35); } m.setColorAt(n, c); }); m.count = L.length; m.visible = L.length > 0; m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; }
   }
 
   function build() {
@@ -84,12 +88,15 @@ export function makeWest({ scene, merge, box, cyl, blob, vcMat, leafMat, height,
     for (const p of D.curb) for (const r of rings(p)) for (let i = 0; i < r.length; i++) curb.beam(r[i], r[(i + 1) % r.length], .06, 0, .2, 0x5a4334);
     walk.mesh(walkMat, false); bed.mesh(bedMat, false); curb.mesh(vcMat, false);
     const old = soup(); for (const r of D.rails) for (let i = 0; i + 5 < r.length; i += 3) { const a = [r[i] / 20, r[i + 1] / 20, r[i + 2] / 20], b = [r[i + 3] / 20, r[i + 4] / 20, r[i + 5] / 20]; old.beam(a, b, .13, .12, .16, 0x4a3529); old.beam(a, b, .07, .16, .3, 0x7a5a44); } old.mesh(vcMat, false);
+    const LF = leaves(), NR = touch ? 45 : 110; // leafy up close, simple shapes beyond
     // blades fan out from the root; each is one long triangle
     const bl = new THREE.BufferGeometry(), P = [], N = []; for (let i = 0; i < 18; i++) { const a = i * 2.4, r = .1 + .32 * ((i * .618) % 1), H = .6 + .4 * ((i * .37) % 1), x = Math.cos(a), z = Math.sin(a), w = .016; P.push(x * .05 - z * w, 0, z * .05 + x * w, x * .05 + z * w, 0, z * .05 - x * w, x * r, H, z * r); for (let k = 0; k < 3; k++) N.push(x * .35, .93, z * .35); }
     bl.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); bl.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
     near(merge([[bl, 0xffffff]]), grassMat, tufts, touch ? 45 : 75, touch ? 1500 : 5200, false);
-    near(merge([[blob(.5, 1, 0, .42, 0, .8), 0xffffff * 1 && 0x9cae78]]), leafMat, shrubs, touch ? 200 : 420, touch ? 400 : 1300);
-    near(merge([[cyl(.008, .016, .6, 0, 0, 0, 5), 0xb9b0a4], [cyl(.005, .009, .5, .05, .15, .03, 4), 0xb9b0a4], [blob(.2, 1, 0, .78, 0, 1.05), 0x93ad66], [blob(.16, 1, .13, .56, .07, .9), 0x86a05c], [blob(.15, 1, -.11, .6, -.09, .9), 0x8ca662]]), leafMat, trees, 1300, touch ? 260 : 600);
+    near(merge([[blob(.5, 1, 0, .42, 0, .8), 0xffffff * 1 && 0x9cae78]]), leafMat, shrubs, touch ? 200 : 420, touch ? 400 : 1300, true, NR);
+    near(LF.tree(5, false, touch ? 26 : 44, true), LF.mat, shrubs, NR, touch ? 300 : 900, true, 0, 2.6);
+    near(merge([[cyl(.008, .016, .6, 0, 0, 0, 5), 0xb9b0a4], [cyl(.005, .009, .5, .05, .15, .03, 4), 0xb9b0a4], [blob(.2, 1, 0, .78, 0, 1.05), 0x93ad66], [blob(.16, 1, .13, .56, .07, .9), 0x86a05c], [blob(.15, 1, -.11, .6, -.09, .9), 0x8ca662]]), leafMat, trees, 1300, touch ? 260 : 600, true, NR);
+    near(LF.tree(41, false, touch ? 50 : 84), LF.mat, trees, NR, touch ? 60 : 160, true, 0, 1.02);
     // ---- railings, benches that rise out of the planks ----
     const RL = 0x4b4f4e; near(merge([[box(1, .06, .07, 0, 1.0, 0), 0x6d6257], ...[.18, .38, .58, .78].map(y => [box(1, .016, .016, 0, y, 0), RL]), [box(.035, 1.0, .06, -.5, 0, 0), RL]]), vcMat, rail, touch ? 160 : 380, touch ? 500 : 1700, false);
     near(merge([[box(.1, 1.15, .16), 0xffffff]]), vcMat, stiff, touch ? 160 : 420, touch ? 500 : 1700, false);

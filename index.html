@@ -125,6 +125,16 @@ dialog::backdrop{background:rgba(0,0,0,.55)}dialog h2{margin:0 0 8px;font-size:2
 .compact #stick{bottom:max(26px,env(safe-area-inset-bottom))}.compact #acts{bottom:max(26px,env(safe-area-inset-bottom))}
 @media(orientation:landscape){.compact #nav{top:10px}.compact #say{top:70px}.compact #card{right:0;top:0;height:100vh;max-height:none;width:min(360px,48vw)}.compact #card .row{padding:6px 14px 8px}.compact #card .row button{min-height:40px}.compact.card[data-mode=street] #sign{left:24vw}.compact.card #acts,.compact.card #bot,.compact.card #nav{visibility:hidden}.compact[data-mode=fly] #bot{left:auto;width:min(400px,60vw)}.compact[data-mode=street] #sign{top:max(14px,env(safe-area-inset-top))}}
 @media(max-width:760px) and (orientation:portrait){#win{top:auto;bottom:0;left:0;right:0;width:100%;max-height:46vh;padding-bottom:calc(14px + env(safe-area-inset-bottom))}body.win #acts,body.win #stick,body.win #bot{visibility:hidden}}
+#go button:first-child{color:var(--org);font-weight:600}
+#tour{position:fixed;inset:0;z-index:40;display:flex;align-items:flex-end;justify-content:center}#tour[hidden]{display:none}
+#tour::before{content:'';position:absolute;inset:0;background:#000;opacity:0;transition:opacity .4s;pointer-events:none}#tour.dark::before{opacity:1}
+#tourc{position:relative;width:min(620px,calc(100vw - 20px));margin-bottom:max(22px,env(safe-area-inset-bottom));padding:14px 18px 14px;background:var(--blk);color:#fff;box-shadow:0 6px 24px rgba(0,0,0,.4)}
+#tourc h2{margin:10px 0 4px;font-size:21px;line-height:1.2}#tourc p{margin:0 0 12px;font-size:15px;line-height:1.45;color:#d5d7d8}#tourc>div:last-child{display:flex;gap:8px;justify-content:flex-end}#tourc button{min-height:44px;padding:0 16px;font-size:15px;border:1px solid var(--line)}#tourx{margin-right:auto}
+#tourc button.go{background:var(--org);color:#121314;border-color:var(--org);font-weight:600}
+#tourk{display:flex;gap:4px}#tourk i{flex:1;height:3px;background:#ffffff33;position:relative}#tourk i.on{background:var(--org)}#tourk i.now::after{content:'';position:absolute;left:0;top:0;bottom:0;width:calc(var(--k,0)*100%);background:var(--org)}
+body.tour #top{background:none;box-shadow:none;border:0}body.tour #top::before{display:none}body.tour #pan{background:var(--blk)}body.tour #top>*:not(#pan),body.tour #bot,body.tour #nav,body.tour #keys,body.tour #hint,body.tour #sign,body.tour #mini,body.tour #acts,body.tour #stick,body.tour #xh,body.tour #say,body.tour #tip,body.tour #card .row,body.tour #win .wb{display:none!important}
+@media(min-width:761px){body.tour.card #tour,body.tour.win #tour{justify-content:flex-start;padding-left:16px}body.tour.card #tourc,body.tour.win #tourc{width:min(560px,calc(100vw - 400px))}}
+@media(max-width:760px){#tour{align-items:flex-start}#tourc{margin:max(10px,env(safe-area-inset-top)) 0 0;padding:12px 14px}#tourc h2{font-size:18px}#tourc p{font-size:14px;margin-bottom:10px}body.tour #pan{display:none!important}body.tour #card,body.tour #win{max-height:36vh!important}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -160,6 +170,7 @@ dialog::backdrop{background:rgba(0,0,0,.55)}dialog h2{margin:0 0 8px;font-size:2
   <div class="g"><button id="lab" type="button" aria-pressed="true">Labels</button><button id="car" type="button" aria-pressed="true">Traffic</button><button id="about2" type="button">About</button></div></div>
   <span id="hint"></span>
 </div>
+<div id="tour" hidden role="region" aria-label="Guided tour"><div id="tourc"><div id="tourk" aria-hidden="true"></div><h2 id="tourt" aria-live="polite"></h2><p id="tourp"></p><div><button id="tourx" type="button">End tour</button><button id="tourb" type="button">Back</button><button id="tourn" class="go" type="button">Next</button></div></div></div>
 <dialog id="comp"><h2>Side by side</h2><div class="tw"><table id="ctable"></table></div><p id="cdate" class="fine"></p><button id="compp" type="button">Print or save as PDF</button> <button id="compx" type="button">Close</button></dialog>
 <dialog id="info">
   <h2>What is real here</h2>

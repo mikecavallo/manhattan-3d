@@ -1,6 +1,7 @@
 import { record, rentPane, ownPane, worksPane } from './records.js';
 import * as THREE from './lib/three.module.js';
 import { makeBoats } from './boats.js';
+import { makeTour } from './tour.js';
 import { AR as ARND, AROUND, outerMaterial, makeAround } from './around.js';
 import { U, buildingMaterial, groundMaterial, waterMaterial, skyMaterial, treeMaterial, storeMaterial, propMaterial, loadGround, marqueeMaterial, bladeMaterial, LOGO } from './materials.js';
 import { timesSquare } from './times.js';
@@ -86,7 +87,7 @@ const workers = Array.from({ length: nW }, () => { const w = new Worker(new URL(
 const wOf = k => { const [i, j] = k.split('_').map(Number); return workers[Math.abs(Math.floor(i / 3) * 7 + Math.floor(j / 3) * 13) % nW]; };
 const J = async f => { const r = await fetch('data/' + f); if (!r.ok) throw new Error(f + ' ' + r.status); return r.json(); };
 
-const gMat = groundMaterial(ARND, AROUND), wMat = waterMaterial();
+const gMat = groundMaterial(ARND, AROUND, fancy), wMat = waterMaterial(fancy);
 const shoreMat = new THREE.MeshStandardMaterial({ color: 0x77716a, roughness: 1, side: THREE.DoubleSide });
 const ctxMat = outerMaterial(), wide = makeAround(scene, touch, renderer.capabilities.maxTextureSize);
 const world = new THREE.Group(); scene.add(world);
@@ -359,6 +360,8 @@ function pos(c) { const a = c.w.p[c.i - c.d], b = c.w.p[c.i], dx = b[0] - a[0], 
 
 /* ---------- camera rig ---------- */
 const HOME = { x: -1700, y: -4550, dist: 3900, yaw: .50, pitch: .115 }; // from over the harbor, late in the day
+const tallF = () => innerWidth < innerHeight ? 1.75 : 1; // a phone held upright sees a narrow slice: step back
+HOME.dist *= tallF();
 const rig = { mode: 'fly', ...HOME, gy: 0, vx: 0, vy: 0, tw: null, cruise: null, sx: 0, sy: 0, spitch: 0, eye: 0, bob: 0, z: 0, vz: 0, fly: false, air: false, sprint: false, map: touch }; // map: the drag-to-move map. Everywhere else the view follows the mouse
 const dirOf = (y, p, o) => o.set(Math.sin(y) * Math.cos(p), -Math.sin(p), -Math.cos(y) * Math.cos(p));
 const tmp = new THREE.Vector3(), ray = new THREE.Raycaster(), nd = new THREE.Vector2();
@@ -782,7 +785,7 @@ $('about').onclick = () => { freeMouse(); $('info').showModal(); }; $('infox').o
 $('zi').onclick = () => rig.mode === 'street' ? rig.fly ? dolly(240) : walkBy(8) : zoom(.6, innerWidth / 2, innerHeight / 2); $('zo').onclick = () => rig.mode === 'street' ? rig.fly ? dolly(-240) : leaveStreet() : zoom(1.6, innerWidth / 2, innerHeight / 2);
 const LLG = (lo, la) => [(lo + 73.979241) * 84330, (la - 40.770524) * 111045];
 function jumps() {
-  const J_ = { 'Times Square': () => { setHour(20); $('hour').value = 20; street(-73.98548, 40.75802, 29 + 180); }, 'Wall Street': () => street(-74.00985, 40.70722, 300), 'Central Park': () => goTo(...LLG(-73.9685, 40.7790), { dist: 1900, pitch: .42, yaw: .5 }), 'Brooklyn Bridge': () => goTo(...LLG(-73.9985, 40.7072), { dist: 900, pitch: .24, yaw: -.75 }), 'High Line': () => highLine(-2060, -1899, 1.95), 'Hudson Yards': () => goTo(-1985, -1830, { dist: 300, pitch: .4, yaw: 2.3 }), 'Harlem, 125th St': () => street(-73.9500, 40.80985, 119), 'Whole island': () => goTo(HOME.x, HOME.y, HOME) };
+  const J_ = { 'Take the tour': () => tour.start(), 'Times Square': () => { setHour(20); $('hour').value = 20; street(-73.98548, 40.75802, 29 + 180); }, 'Wall Street': () => street(-74.00985, 40.70722, 300), 'Central Park': () => goTo(...LLG(-73.9685, 40.7790), { dist: 1900, pitch: .42, yaw: .5 }), 'Brooklyn Bridge': () => goTo(...LLG(-73.9985, 40.7072), { dist: 900, pitch: .24, yaw: -.75 }), 'High Line': () => highLine(-2060, -1899, 1.95), 'Hudson Yards': () => goTo(-1985, -1830, { dist: 300, pitch: .4, yaw: 2.3 }), 'Harlem, 125th St': () => street(-73.9500, 40.80985, 119), 'Whole island': () => goTo(HOME.x, HOME.y, HOME) };
   $('go').innerHTML = Object.keys(J_).map(k => `<button type="button">${k}</button>`).join(''); [...$('go').children].forEach(b => b.onclick = () => { closeCard(); J_[b.textContent](); });
 }
 // Stand on the park itself. On a cold start the deck may still be loading: then wait at that spot and step up once it is there.
@@ -793,6 +796,17 @@ function toDeck() {
   if (rig.mode === 'street' && !rig.fly && d > rig.z + 1 && Math.hypot(rig.sx - x, rig.sy - y) < 25) { rig.sx = x; rig.sy = y; rig.z = d; rig.eye = d + 1.72; rig.vz = 0; rig.air = false; lastPool = null; shadowDirty = true; }
 }
 function street(lo, la, deg) { const [x, y] = LLG(lo, la); if (rig.mode === 'street') toMap(true); enterStreet(x, y, deg * Math.PI / 180); }
+
+/* ---------- the guided tour ---------- */
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const tour = makeTour({
+  $, rig, calm, tallF, tiles, wx, lay, setHour, closeCard, stopWin, show, openWindow, floorsOf, height, sleep,
+  settle: async (ms, ts) => { await sleep(ms); for (let i = 0; ts && i < 30 && !(tsq && crowd.ready !== false); i++) await sleep(120); for (let i = 0; i < 3; i++) await new Promise(r => requestAnimationFrame(r)); },
+  toFly(end) { if (rig.mode === 'street') toMap(true); rig.tw = null; rig.map = !end; if (end) toFlight(); else freeMouse(); wxShow(); },
+  stand(x, y, yaw, deck) { rig.tw = null; const z = deck && west.deckAt(x, y) || height(x, y); Object.assign(rig, { sx: x, sy: y, yaw, spitch: deck ? 0 : .06, z, eye: z + 1.72, vz: 0, vx: 0, vy: 0, fly: false, air: false, sprint: false }); lastPool = null; shadowDirty = true; if (rig.mode !== 'street') setMode('street'); setLook(''); },
+  stroll(d) { step(Math.sin(rig.yaw) * d, Math.cos(rig.yaw) * d); },
+  onDeck(x, y) { west.load(); return west.ready && west.deckAt(x, y) > 0; }
+});
 
 /* ---------- main loop ---------- */
 const dbg = { pause: false };
@@ -806,11 +820,11 @@ function ease(f, now) {
   if (f < 26) { if (dpr > 1.01) dpr = Math.max(1, dpr * .82), size(); else if (post && ql < 3) { if (now - qUp < 9000) qLock = ql + 1; q(1); } else if (dpr > .7) dpr = Math.max(.7, dpr * .82), size(); }
   else if (f > 55) { if (dpr < Math.min(1, mx)) dpr = Math.min(1, dpr * 1.12), size(); else if (post && ql > 0 && ql - 1 !== qLock - 1) { q(-1); qUp = now; } else if (dpr < mx && !ql) dpr = Math.min(mx, dpr * 1.12), size(); }
 }
-function frame(now) {
-  requestAnimationFrame(frame); const real = Math.min(.4, (now - last) / 1000), dt = Math.min(.06, real); last = now; if (document.hidden || dbg.stop) return;
+function frame(now, force) {
+  force === true || requestAnimationFrame(frame); const real = Math.min(.4, (now - last) / 1000), dt = Math.min(.06, real); last = now; if (document.hidden || dbg.stop && force !== true) return;
   if (!opened) { fr = 0; frT = now; if (now < coverT) return; coverT = Infinity; setTimeout(() => { coverT = performance.now() + 1200; }); } // the loading screen covers the city: draw rarely, so the time goes to loading
   if (++fr && now - frT > 2500 && !dbg.lock) { const f = fr * 1000 / (now - frT); fr = 0; frT = now; ease(f, now); } // before drawing: a resize clears the picture
-  U.time.value = calm ? 0 : now / 1000; move(dt, real); place();
+  U.time.value = calm ? 0 : now / 1000; tour.step(real); move(dt, real); place();
   if (rig.mode === 'fly') { const n = clamp(rig.dist * .03, .5, 40); if (Math.abs(n / cam.near - 1) > .15) { cam.near = n; cam.far = 45000; cam.updateProjectionMatrix(); } }
   const agl = cam.position.y - height(cam.position.x, -cam.position.z), st = rig.mode === 'street';
   if (st) { let n = agl > 6 ? .6 : .2; if (agl > 60) { let top = 0; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const t = tileAt(cam.position.x + i * TS, -cam.position.z + j * TS); if (t) top = Math.max(top, t.top || 0); } n = clamp((cam.position.y - top) * .25, .6, 40); } if (Math.abs(n / cam.near - 1) > .15) { cam.near = n; cam.far = 45000; cam.updateProjectionMatrix(); } }
@@ -837,7 +851,7 @@ async function start() {
   loadLogos().catch(e => console.warn('The shop logos did not load: ' + e.message));
   timesSquare(scene, touch, calm).then(t => { tsq = t; crowd.plaza = t.D.q; }).catch(e => console.warn('Times Square screens did not load: ' + e.message));
   let br, big;[streets, roads, subway, labels, br, big] = await Promise.all(['streets.json', 'roads.json', 'subway.json', 'labels.json', 'bridges.json', 'big.json'].map(J)); indexStreets(); buildLabels();
-  const w = setInterval(() => { if (blocksDone >= blocksAll) { clearInterval(w); buildBridges(br, big); shadowDirty = true; toGoal(); if (!touch) legend(true); } }, 200);
+  const w = setInterval(() => { if (blocksDone >= blocksAll) { clearInterval(w); buildBridges(br, big); shadowDirty = true; toGoal(); if (/[?&]tour/.test(location.search)) tour.start(); else if (!touch) legend(true); } }, 200);
 }
-window.__m = { ease, boats, wide, wx, lay, viewLink, openWindow, views, get win() { return win; }, post, life, west, dbg, rig, hit, storeHit, tiles, cam, enterStreet, goTo, setHour, renderer, startCruise, show, crowd, get tsq() { return tsq; }, CAR, fleet, movers, U, get look() { return look; }, setMap, above, floorAt, roofAt, get done() { return blocksDone >= blocksAll; }, street, height };
+window.__m = { tour, frame, ease, boats, wide, wx, lay, viewLink, openWindow, views, get win() { return win; }, post, life, west, dbg, rig, hit, storeHit, tiles, cam, enterStreet, goTo, setHour, renderer, startCruise, show, crowd, get tsq() { return tsq; }, CAR, fleet, movers, U, get look() { return look; }, setMap, above, floorAt, roofAt, get done() { return blocksDone >= blocksAll; }, street, height };
 start().catch(e => { console.error(e); fail(location.protocol === 'file:' ? 'Open this through a web server. Browsers block the data files when the page is opened straight from disk.' : 'The map data did not load (' + e.message + '). Reload to try again.'); });

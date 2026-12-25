@@ -105,7 +105,7 @@ export async function loadGround(touch) {
   const r = await fetch('data/walls/ground.jpg'); if (!r.ok) throw new Error('ground texture ' + r.status);
   const S = touch ? 512 : 1024, t = new THREE.Texture(await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', resizeWidth: S, resizeHeight: S })); t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = touch ? 4 : 12; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true; GT.tGr.value = t;
 }
-export function groundMaterial(AR, AROUND) {
+export function groundMaterial(AR, AROUND, mark) {
   const m = new THREE.MeshStandardMaterial({ roughness: .95, alphaTest: .5 }); m.defines = { STANDARD: '', NO_SNOW: '' };
   m.onBeforeCompile = s => {
     glowU(s); s.uniforms.night = U.night; Object.assign(s.uniforms, GT, AR);
@@ -147,7 +147,7 @@ export function groundMaterial(AR, AROUND) {
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=gRough;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         {vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),r1=cross(sy,normal),r2=cross(normal,sx);float dt2=dot(sx,r1);vec3 gg2=sign(dt2)*(dFdx(gBump)*r1+dFdy(gBump)*r2);normal=normalize(abs(dt2)*normal-gg2);}`)
-      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a=1.-gWet;')
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>' + (mark ? '\ngl_FragColor.a=1.-gWet;' : ''))
       .replace('#include <emissivemap_fragment>', '{vec3 gv=normalize(vWp-cameraPosition);float gf=pow(1.-abs(gv.y),4.);if(ctxK>.5&&night>0.)totalEmissiveRadiance+=lamps(vWp.xz,diffuseColor.rgb)*night*1.1;totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.72,.44)*night*mix(.32,.44,smoothstep(250.,2200.,length(vWp-cameraPosition)))+diffuseColor.rgb*glowAt(vWp,vec3(0.),.03)+.10*gf*glowAt(vWp+vec3(gv.x,0.,gv.z)*22.,vec3(0.),.03);}');
   };
   m.customProgramCacheKey = () => 'ground';
@@ -156,7 +156,7 @@ export function groundMaterial(AR, AROUND) {
 
 // River water: swell, chop and ripples that fade into roughness with distance, and wind patches that dull or polish the surface.
 // It writes -1 to alpha, which tells the post pass to mirror the skyline in it.
-export function waterMaterial() {
+export function waterMaterial(mark) { // mark: leave a note in the alpha channel for post.js. Without it the page would show through
   const m = new THREE.MeshStandardMaterial({ color: 0x31474a, roughness: .1, metalness: 0, envMapIntensity: 1.25 });
   m.onBeforeCompile = s => {
     s.uniforms.time = U.time; s.uniforms.night = U.night;
@@ -173,7 +173,7 @@ export function waterMaterial() {
         diffuseColor.rgb*=mix(.86,1.16,wP)*(.94+.12*vn(wq*.0011));`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=wR;')
       .replace('#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(normalize(vec3(-wG.x,1.,-wG.y)),0.)).xyz);')
-      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a=-1.;');
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>' + (mark ? '\ngl_FragColor.a=-1.;' : ''));
   };
   m.customProgramCacheKey = () => 'water';
   return m;
