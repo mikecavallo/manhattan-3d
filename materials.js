@@ -3,7 +3,7 @@ import * as THREE from './lib/three.module.js';
 import { FACADE, WALL } from './facade.js';
 
 export const U = {               // uniforms shared by every material
-  time: { value: 0 }, night: { value: 0 }, sel: { value: -1 }, selTile: { value: -1 },
+  time: { value: 0 }, night: { value: 0 }, wet: { value: 0 }, season: { value: 1 }, lay: { value: 0 }, sel: { value: -1 }, selTile: { value: -1 },
   sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color() },
   zenith: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, near: { value: new THREE.Vector4(0, 0, 0, 0) },
   tDyn: { value: null }, dynM: { value: new THREE.Matrix4() }, dynP: { value: new THREE.Vector4() }, tGlow: { value: blackTex() }, glowR: { value: new THREE.Vector4(0, 0, 1, 1) }, glowK: { value: 0 }, glowY: { value: 0 }
@@ -45,7 +45,7 @@ export function propMaterial(o, key) {
   });
 }
 
-const COMMON_VARY = `varying vec3 vWp;varying vec2 vFuv;flat varying vec4 vD0;flat varying vec4 vD1;flat varying vec4 vD2;flat varying float vBid;flat varying float vLm;flat varying vec2 vPk;varying vec3 vWn;`;
+const COMMON_VARY = `varying vec3 vWp;varying vec2 vFuv;flat varying vec4 vD0;flat varying vec4 vD1;flat varying vec4 vD2;flat varying float vBid;flat varying float vLm;flat varying vec3 vLay;flat varying vec2 vPk;varying vec3 vWn;`;
 
 // Sky fill light carries less blue than the raw sky, or shaded streets turn navy.
 THREE.ShaderChunk.lights_fragment_maps += `
@@ -59,12 +59,12 @@ export function buildingMaterial() {
   m.defines = { USE_FACADE: 1 };
   m.userData.u = { tData: { value: null }, tRoof: { value: null }, roofOn: { value: 0 }, tileId: { value: 0 } };
   m.onBeforeCompile = s => {
-    glowU(s); Object.assign(s.uniforms, m.userData.u, WALL, { sunDir: U.sunDir, night: U.night, uSel: U.sel, uSelTile: U.selTile });
+    glowU(s); Object.assign(s.uniforms, m.userData.u, WALL, { sunDir: U.sunDir, night: U.night, uSel: U.sel, uSelTile: U.selTile, uLay: U.lay });
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 aUv;attribute float aB;uniform highp sampler2D tData;\n${COMMON_VARY}varying vec2 vLocal;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        int bi=int(aB+.5);vD0=texelFetch(tData,ivec2(0,bi),0);vD1=texelFetch(tData,ivec2(1,bi),0);vD2=texelFetch(tData,ivec2(2,bi),0);vLm=texelFetch(tData,ivec2(3,bi),0).x;vPk=aUv;vBid=aB;
+        int bi=int(aB+.5);vD0=texelFetch(tData,ivec2(0,bi),0);vD1=texelFetch(tData,ivec2(1,bi),0);vD2=texelFetch(tData,ivec2(2,bi),0);vec4 d3=texelFetch(tData,ivec2(3,bi),0);vLm=d3.x;vLay=d3.yzw;vPk=aUv;vBid=aB;
         vWn=normal;vFuv=aUv;vLocal=vec2(position.x,-position.z);vWp=(modelMatrix*vec4(position,1.)).xyz;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${COMMON_VARY}varying vec2 vLocal;uniform float night,uSel,uSelTile,tileId,roofOn;uniform sampler2D tRoof;uniform highp sampler2D tData;float fRough=.88,fMetal=0.;vec3 fEmi=vec3(0.);\n${NOISE}${GLOW}${FACADE}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${COMMON_VARY}varying vec2 vLocal;uniform float night,uSel,uSelTile,tileId,roofOn,uLay;uniform sampler2D tRoof;uniform highp sampler2D tData;float fRough=.88,fMetal=0.;vec3 fEmi=vec3(0.);\n${NOISE}${GLOW}${FACADE}`)
       .replace('#include <color_fragment>', `
         diffuseColor.rgb=mix(vec3(dot(vD0.rgb,vec3(.3,.6,.1))),vD0.rgb,.74);
         if(vPk.x<-50.)solid(diffuseColor.rgb,fRough,fMetal,fEmi);
@@ -77,6 +77,7 @@ export function buildingMaterial() {
           if(roofOn>.5&&ru.x>0.&&ru.x<1.&&ru.y>0.&&ru.y<1.){vec3 ph=texture2D(tRoof,ru).rgb;rc=mix(ph,rc*g,tall);}else rc*=g;
           diffuseColor.rgb=rc;fRough=.93;
         } else facade(diffuseColor.rgb,fRough,fMetal,fEmi);
+        if(uLay>.5){float ll=clamp(dot(diffuseColor.rgb,vec3(.3,.6,.1)),0.,1.);if(vLay.x<0.){diffuseColor.rgb=vec3(.20+.22*ll);fEmi*=.35;}else{diffuseColor.rgb=vLay*(.66+.5*ll);fEmi=fEmi*.2+vLay*mix(.05,.42,night);fRough=max(fRough,.6);fCity=0.;}}
         if(abs(uSel-vBid)<.5&&abs(uSelTile-tileId)<.5){diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.52,.10),.45);fEmi+=vec3(.30,.12,.0);}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=fRough;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=fMetal;')
@@ -89,18 +90,51 @@ export function buildingMaterial() {
   return m;
 }
 
+// Street close-ups: R asphalt grain, G concrete, B grass (Poly Haven, CC0).
+const GT = { tGr: { value: greyTex() }, wet: U.wet };
+function greyTex() { const t = new THREE.DataTexture(new Uint8Array([127, 127, 127, 255]), 1, 1); t.needsUpdate = true; return t; }
+export async function loadGround(touch) {
+  const r = await fetch('data/walls/ground.jpg'); if (!r.ok) throw new Error('ground texture ' + r.status);
+  const S = touch ? 512 : 1024, t = new THREE.Texture(await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', resizeWidth: S, resizeHeight: S })); t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = touch ? 4 : 12; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true; GT.tGr.value = t;
+}
 export function groundMaterial() {
   const m = new THREE.MeshStandardMaterial({ roughness: .95, alphaTest: .5 });
   m.onBeforeCompile = s => {
-    glowU(s); s.uniforms.night = U.night;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp=(modelMatrix*vec4(position,1.)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWp;uniform float night;uniform sampler2D tDet;uniform vec4 detR;\n${NOISE}${GLOW}`)
+    glowU(s); s.uniforms.night = U.night; Object.assign(s.uniforms, GT);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;varying float vGy;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp=(modelMatrix*vec4(position,1.)).xyz;vGy=normal.y;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWp;varying float vGy;uniform float night,wet;uniform sampler2D tDet,tMask,tGr;uniform vec4 detR;float gBump=0.,gRough=.95,gWet=0.;\n${NOISE}${GLOW}`)
       .replace('#include <map_fragment>', `#include <map_fragment>
-        vec2 du=(vWp.xz-detR.xy)/detR.z;vec4 dt=texture2D(tDet,du);
-        if(detR.w>.5){vec2 de=min(du,1.-du)*detR.z;float dk=clamp(min(de.x,de.y)/6.,0.,1.);diffuseColor=mix(diffuseColor,dt,dk);}
-        float gd=length(vWp-cameraPosition),gk=1.-smoothstep(12.,70.,gd);
-        diffuseColor.rgb*=.95+.1*vn(vWp.xz*.09);
-        if(gk>0.){vec2 gw=fwidth(vWp.xz);float gb=clamp(1.3-max(gw.x,gw.y)*5.,0.,1.);vec2 gq=mat2(.8,.6,-.6,.8)*vWp.xz;float n=(vn(gq*2.3+3.1)-.5)*gb+(vn(gq*.61)-.5)*.6;diffuseColor.rgb*=1.+n*.16*gk;}`)
+        vec2 du=(vWp.xz-detR.xy)/detR.z;vec4 dt=texture2D(tDet,du);float dk=0.;
+        if(detR.w>.5){vec2 de=min(du,1.-du)*detR.z;dk=clamp(min(de.x,de.y)/6.,0.,1.);diffuseColor=mix(diffuseColor,dt,dk);}
+        float gd=length(vWp-cameraPosition),gk=1.-smoothstep(30.,150.,gd);vec3 gc=diffuseColor.rgb;
+        gc*=.95+.1*vn(vWp.xz*.09);
+        float gl=dot(gc,vec3(.3,.6,.1)),grn=smoothstep(.02,.09,gc.g-gc.r*1.02)*step(gc.b,gc.g),rd=1.-smoothstep(.10,.16,gl);  // what is this: grass, road, or pavement
+        vec2 gq=mat2(.8746,.4848,-.4848,.8746)*vWp.xz;                                                          // the street grid, 29 degrees
+        if(detR.w>1.5&&dk>0.){
+          vec4 mk=texture2D(tMask,du);vec2 fw=max(fwidth(du)*detR.z,vec2(.004));float e=max(fw.x,fw.y),r=(mk.r-.5)*1.2;   // metres from the curb, road side positive
+          float inr=smoothstep(-e*.6,e*.6,r),pw=clamp(e/.0625*.35,.07,.5);
+          vec3 ag=texture2D(tGr,vWp.xz*.37).rgb,ah=texture2D(tGr,mat2(.6,.8,-.8,.6)*vWp.xz*.083+.31).rgb;
+          float wr=ag.r*.55+ah.r*.45+(vn(vWp.xz*.45)-.5)*.30,wh=smoothstep(.5-pw,.5+pw,mk.g)*smoothstep(.27,.40,wr+.1),yl=smoothstep(.5-pw,.5+pw,mk.b)*smoothstep(.27,.40,wr+.1);
+          float base=clamp(gl,.045,.13);vec3 rc=vec3(1.,.985,.96)*mix(base,.082,.55)*(.93+.18*vn(vWp.xz*.17))*(1.-.22*smoothstep(.42,.0,r));
+          rc=mix(rc,vec3(.66,.65,.61),wh*.92);rc=mix(rc,vec3(.62,.36,.045),yl*.92);
+          vec3 sw=gc;vec2 fl=gq/1.52,fc=floor(fl),ff=abs(fract(fl)-.5);float fe=max(fwidth(fl.x),fwidth(fl.y)),jn=1.-smoothstep(.0055+fe*.5,.0085+fe*1.2,.5-max(ff.x,ff.y));
+          float hf=h21(fc+7.3);float notg=1.-grn;
+          sw*=mix(1.,.90+.16*hf-(hf>.93?.17:0.),notg);sw*=1.-jn*notg*.52*clamp(.02/fe,0.,1.);
+          vec2 gg=vWp.xz*1.7,gi=floor(gg);float gh=h21(gi+3.7);vec2 go=gg-gi-vec2(.2+.6*h21(gi+1.1),.2+.6*h21(gi+9.4));sw*=1.-step(.62,gh)*notg*.42*(1.-smoothstep(.035+gh*.02,.05+gh*.025,length(go)))*(1.-smoothstep(14.,30.,gd));   // old chewing gum
+          float cb=smoothstep(-.19-e,-.17+e,r)*(1.-inr);sw=mix(sw,vec3(.40,.39,.37)*(.86+.28*h21(floor(gq*vec2(.55,.55)))),cb*notg*.85);sw*=1.-.5*cb*(1.-smoothstep(.006,.02+e,abs(r+.18)))*notg;
+          vec3 nc=mix(sw,rc,inr);if(vGy<.62)nc=vec3(.36,.35,.33)*(.86+.28*vn(gq*1.3));
+          gc=mix(gc,nc,dk);rd=mix(rd,inr,dk);
+        }
+        if(gk>0.){float b1=1.-smoothstep(3.,45.,gd);
+          vec3 t1=texture2D(tGr,vWp.xz*.37).rgb,t2=texture2D(tGr,mat2(.6,.8,-.8,.6)*vWp.xz*.083+.31).rgb,t3=texture2D(tGr,mat2(.8,-.6,.6,.8)*vWp.xz*1.3).rgb;vec3 tt=mix(t2,t1,.55)*.72+t3*.28;
+          float h=mix(mix(tt.g,tt.r,rd),tt.b,grn);h=(h-.497)*2.;gc*=1.+h*gk*mix(mix(.55,1.05,rd),1.15,grn);gBump=h*mix(mix(.0035,.008,rd),.03,grn)*b1;
+          if(grn>.05)gc*=mix(vec3(1.),vec3(1.0+.34*vn(vWp.xz*.5),.98+.18*vn(vWp.xz*.23+5.),1.02),grn*gk);}
+        if(wet>0.){float pd=smoothstep(.42,.72,vn(vWp.xz*.33)*.65+vn(vWp.xz*.11+3.)*.5);gWet=wet*mix(.45+.55*pd,.10,grn)*mix(.75,1.,rd);gc*=mix(1.,.52,gWet);gRough=mix(.95,.22,gWet);gBump*=1.-gWet*.9;}
+        diffuseColor.rgb=max(gc,0.);`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=gRough;')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        {vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),r1=cross(sy,normal),r2=cross(normal,sx);float dt2=dot(sx,r1);vec3 gg2=sign(dt2)*(dFdx(gBump)*r1+dFdy(gBump)*r2);normal=normalize(abs(dt2)*normal-gg2);}`)
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a=1.-gWet;')
       .replace('#include <emissivemap_fragment>', '{vec3 gv=normalize(vWp-cameraPosition);float gf=pow(1.-abs(gv.y),4.);totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.72,.44)*night*mix(.32,.44,smoothstep(250.,2200.,length(vWp-cameraPosition)))+diffuseColor.rgb*glowAt(vWp,vec3(0.),.03)+.10*gf*glowAt(vWp+vec3(gv.x,0.,gv.z)*22.,vec3(0.),.03);}');
   };
   m.customProgramCacheKey = () => 'ground';

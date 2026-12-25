@@ -12,6 +12,11 @@ self.onmessage = async e => {
     if (m.t === 'block') await loadBlock(m);
     else if (m.t === 'near') buildNear(m);
     else if (m.t === 'paint') paint(m);
+    else if (m.t === 'tops') { // roof heights on a 2 m grid, for sight lines and sunlight
+      const t = tiles.get(m.k), a = roofs(buildings(t, true)), o = new Uint16Array(256 * 256); for (let y = 0; y < TS; y++) for (let x = 0; x < TS; x++) { const i = (y >> 1) * 256 + (x >> 1), v = a[y * TS + x]; if (v > o[i]) o[i] = v; }
+      self.postMessage({ t: 'tops', k: m.k, top: o }, [o.buffer]);
+    }
+    else if (m.t === 'curb') { const g = curbs(tiles.get(m.k)); self.postMessage({ t: 'curb', k: m.k, g }, [g.pos.buffer, g.nor.buffer, g.uv.buffer, g.idx.buffer]); }
   } catch (err) {
     self.postMessage({ t: 'error', msg: String(err && err.stack || err), of: m });
   }
@@ -304,6 +309,26 @@ function inner(t) {
   return n ? { pos: new Float32Array(P), idx: new Uint32Array(I), spos: new Float32Array(S), sidx: new Uint32Array(SI) } : null;
 }
 
+// A raised curb along every roadway edge, dropped to street level at the crosswalks.
+function curbs(t) {
+  const P = [], N = [], T = [], I = [], cross = []; let n = 0;
+  for (const l of t.ln || []) if (l[0] === 3) { let X = l[4], Y = l[5]; cross.push([X / 10, Y / 10]); for (let i = 6; i < l.length; i += 2) { X += l[i]; Y += l[i + 1]; } cross.push([X / 10, Y / 10]); }
+  const prof = [[0, -.06], [0, .125], [.03, .15], [.17, .155], [1.05, -.05]], pn = [[-1, 0], [-1, .15], [-.5, .85], [.05, 1], [.2, .98]];
+  const edge = (a, b) => (a[0] < .02 && b[0] < .02) || (a[0] > TS - .02 && b[0] > TS - .02) || (a[1] < .02 && b[1] < .02) || (a[1] > TS - .02 && b[1] > TS - .02);
+  for (const poly of t.l.road || []) poly.forEach((q, qi) => {
+    let R = ring(q); if (R.length > 1 && Math.hypot(R[0][0] - R[R.length - 1][0], R[0][1] - R[R.length - 1][1]) < .02) R.pop(); if (R.length < 3) return;
+    let A = 0; R.forEach((p, i) => { const s = R[(i + 1) % R.length]; A += p[0] * s[1] - s[0] * p[1]; }); if (Math.abs(A) < 12) return;
+    const D = []; R.forEach((p, i) => { const s = R[(i + 1) % R.length], L = Math.hypot(s[0] - p[0], s[1] - p[1]), m = Math.max(1, Math.ceil(L / 6)); if (L < .01) return; for (let k = 0; k < m; k++) D.push([p[0] + (s[0] - p[0]) * k / m, p[1] + (s[1] - p[1]) * k / m]); });
+    const sg = (A > 0) === (qi === 0) ? 1 : -1, M = D.length, nrm = D.map((p, i) => { const a = D[(i + M - 1) % M], b = D[(i + 1) % M]; let ux = p[0] - a[0], uy = p[1] - a[1], vx = b[0] - p[0], vy = b[1] - p[1]; const lu = Math.hypot(ux, uy) || 1, lv = Math.hypot(vx, vy) || 1; ux /= lu; uy /= lu; vx /= lv; vy /= lv; let mx = uy + vy, my = -ux - vx; const l = Math.hypot(mx, my) || 1; mx /= l; my /= l; const c = Math.max(.55, mx * uy - my * ux); return [mx / c * sg, my / c * sg]; });
+    const row = D.map((p, i) => {
+      let k = 1; for (const c of cross) { const d = Math.hypot(c[0] - p[0], c[1] - p[1]); if (d < 3.4) k = Math.min(k, Math.max(.12, (d - 1.7) / 1.7)); }
+      const h = hAt(t, Math.min(TS, Math.max(0, p[0])), Math.min(TS, Math.max(0, p[1]))), s = n; for (let j = 0; j < 5; j++) { const o = prof[j][0], x = p[0] + nrm[i][0] * o, y = p[1] + nrm[i][1] * o; P.push(x, h + (prof[j][1] > 0 ? prof[j][1] * k : prof[j][1]), -y); const a = pn[j]; N.push(nrm[i][0] * a[0], a[1], -nrm[i][1] * a[0]); T.push(x / TS, 1 - y / TS); n++; } return s;
+    });
+    for (let i = 0; i < M; i++) { const j = (i + 1) % M; if (edge(D[i], D[j])) continue; const a = row[i], b = row[j]; for (let e = 0; e < 4; e++) sg > 0 ? I.push(a + e, b + e, b + e + 1, a + e, b + e + 1, a + e + 1) : I.push(a + e, b + e + 1, b + e, a + e, a + e + 1, b + e + 1); }
+  });
+  return { pos: new Float32Array(P), nor: new Float32Array(N), uv: new Float32Array(T), idx: new Uint32Array(I) };
+}
+
 // 1 m occupancy grid so you cannot walk through walls.
 function solid(t) {
   const c = new OffscreenCanvas(TS, TS), x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#000';
@@ -351,8 +376,8 @@ function paint(m) {
   for (const l of L) if (l[0] === 5) line(l, l[1] / 10, '#6c6c6c');
   for (const n of ['play', 'turf', 'court']) if (fill(n) && hi && n !== 'play') { x.save(); x.clip('evenodd'); x.setLineDash([]); x.lineWidth = .5; x.strokeStyle = 'rgba(245,245,240,.8)'; x.stroke(); x.restore(); }
   fill('plaza');
-  if (fill('walk') && hi) { flags(x, t, 'walk'); }
-  if (t.l.plaza && hi) flags(x, t, 'plaza');
+  if (fill('walk') && hi) { flags(x, t, 'walk', m.sub); }
+  if (t.l.plaza && hi) flags(x, t, 'plaza', m.sub);
   // curb line, then roadway
   if (t.l.road) {
     path(t.l.road); x.setLineDash([]); if (hi) { x.lineWidth = .36; x.strokeStyle = '#c9c4ba'; x.stroke(); }
@@ -363,8 +388,13 @@ function paint(m) {
   x.globalCompositeOperation = 'destination-out'; fill('water', '#000'); fill('pool', '#000');
   // keep a strict land mask so the shoreline can be cut out exactly
   if (t.l.land) { x.globalCompositeOperation = 'destination-in'; path(t.l.land); x.fillStyle = '#000'; x.fill('evenodd'); }
-  const bmp = c.transferToImageBitmap();
-  self.postMessage({ t: m.sub ? 'detail' : 'paint', k: m.k, size: S, sub: m.sub, bmp }, [bmp]);
+  const bmp = c.transferToImageBitmap(); let mask = null;
+  if (m.sub && t.l.road) { // R: distance to the curb (half = on it), G: white paint, B: yellow paint. The shader redraws these edges sharp at any zoom.
+    const D = .6, n = 9; x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-over'; x.fillStyle = '#000'; x.fillRect(0, 0, S, S); x.setTransform(k, 0, 0, -k, -sub[0] * k, S + sub[1] * k); x.setLineDash([]); x.lineJoin = 'round';
+    const ramp = (a, b) => { for (let i = 0; i < n; i++) { const d = D * (1 - i / n), v = Math.round(255 * (a + (b - a) * (1 - d / D))); x.lineWidth = d * 2; x.strokeStyle = `rgb(${v},0,0)`; x.stroke(); } };
+    path(t.l.road); ramp(0, .5); x.save(); x.clip('evenodd'); x.fillStyle = '#f00'; x.fillRect(sub[0], sub[1], sub[2], sub[2]); path(t.l.road); ramp(1, .5); marks(x, t, L, line, { w: '#0f0', y: '#00f', road: '#f00', mask: true }); x.restore(); mask = c.transferToImageBitmap();
+  }
+  self.postMessage({ t: m.sub ? 'detail' : 'paint', k: m.k, size: S, sub: m.sub, bmp, mask }, mask ? [bmp, mask] : [bmp]);
 }
 function rnd(s) { return () => (s = (s * 16807) % 2147483647) / 2147483647; }
 function speckle(x, t, names, S) {
@@ -378,11 +408,12 @@ function speckle(x, t, names, S) {
   }
 }
 // Sidewalk flags: 1.5 m squares aligned with the Manhattan grid (29 degrees).
-function flags(x, t, n) {
+function flags(x, t, n, sharp) {
   x.save(); x.beginPath(); for (const p of t.l[n]) for (const q of p) { let a = q[0], b = q[1]; x.moveTo(a / 10, b / 10); for (let i = 2; i < q.length; i += 2) { a += q[i]; b += q[i + 1]; x.lineTo(a / 10, b / 10); } x.closePath(); }
   x.clip('evenodd');
   const r = rnd((t.i + 40) * 313 + (t.j + 60) * 71 + 3);
   for (let i = 0; i < 1400; i++) { x.fillStyle = r() < .5 ? 'rgba(60,55,50,.07)' : 'rgba(235,230,220,.09)'; x.beginPath(); x.ellipse(r() * TS, r() * TS, 1 + r() * 5, .6 + r() * 3, r() * 3, 0, 7); x.fill(); }
+  if (sharp) return x.restore(); // close up, the shader draws the joints
   const a = -29 * Math.PI / 180; x.translate(256, 256); x.rotate(a); x.beginPath();
   for (let v = -372; v < 372; v += 1.52) { x.moveTo(v, -372); x.lineTo(v, 372); x.moveTo(-372, v); x.lineTo(372, v); }
   x.setLineDash([]); x.lineWidth = .07; x.strokeStyle = 'rgba(70,66,60,.5)'; x.stroke(); x.restore();
@@ -402,16 +433,16 @@ function offset(l, d) { // shifted copy of a delta-coded line
   P.forEach((p, i) => { const q = P[Math.max(0, i - 1)], s = P[Math.min(P.length - 1, i + 1)], dx = s[0] - q[0], dy = s[1] - q[1], L = Math.hypot(dx, dy) || 1, X = p[0] - dy / L * d * 10, Y = p[1] + dx / L * d * 10; o.push(X - px, Y - py); px = X; py = Y; });
   return o;
 }
-function marks(x, t, L, line) {
-  x.lineCap = 'butt';
+function marks(x, t, L, line, P) {
+  P = P || { w: 'rgba(236,234,226,.85)', y: '#d8a92c', road: COL.road, z: 'rgba(232,230,222,.9)' }; x.lineCap = 'butt'; if (P.mask) x.globalCompositeOperation = 'lighter';
   const cross = []; for (const l of L) if (l[0] === 3) { let X = l[4], Y = l[5]; for (let i = 6; i < l.length; i += 2) { X += l[i] / 2; Y += l[i + 1] / 2; } cross.push([X / 10, Y / 10]); }
   for (const l of L) {
     if (l[0] !== 4) continue;
     const n = l[2], ow = l[3];
-    if (ow) { for (let i = 1; i < n; i++) line(offset(l, (i - n / 2) * 3.2), .13, 'rgba(236,234,226,.85)', [3, 9]); }
-    else if (n > 1) { for (const s of [-.14, .14]) line(offset(l, s), .11, '#d8a92c'); const h = n >> 1; for (let i = 1; i < h; i++) for (const s of [-1, 1]) line(offset(l, s * i * 3.2), .13, 'rgba(236,234,226,.85)', [3, 9]); }
+    if (ow) { for (let i = 1; i < n; i++) line(offset(l, (i - n / 2) * 3.2), .13, P.w, [3, 9]); }
+    else if (n > 1) { for (const s of [-.14, .14]) line(offset(l, s), .11, P.y); const h = n >> 1; for (let i = 1; i < h; i++) for (const s of [-1, 1]) line(offset(l, s * i * 3.2), .13, P.w, [3, 9]); }
   }
   // blank the intersection side of each crosswalk, then lay the zebra bars
-  for (const l of L) if (l[0] === 3) line(l, 4.4, COL.road);
-  for (const l of L) if (l[0] === 3) line(l, 3, 'rgba(232,230,222,.9)', [.55, .6]);
+  if (P.mask) x.globalCompositeOperation = 'multiply'; for (const l of L) if (l[0] === 3) line(l, 4.4, P.road);
+  if (P.mask) x.globalCompositeOperation = 'lighter'; for (const l of L) if (l[0] === 3) line(l, 3, P.z || P.w, [.6, .6]);
 }

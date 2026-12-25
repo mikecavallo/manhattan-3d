@@ -69,7 +69,9 @@ export function makeCars(scene, movers, touch) {
     const lm = new THREE.MeshStandardMaterial({ map: lt, emissiveMap: lt, emissive: 0xfff0cc, emissiveIntensity: .25, roughness: .4 }), lg = new THREE.CylinderGeometry(.5, .62, 1, 4, 1).rotateY(Math.PI / 4).scale(.60, .15, .24).translate(0, .06, 0); { const p = lg.attributes.position, u = lg.attributes.uv, n = lg.attributes.normal; for (let i = 0; i < p.count; i++) Math.abs(n.getZ(i)) > .5 ? u.setXY(i, (n.getZ(i) > 0 ? 1 : -1) * p.getX(i) / .5 + .5, p.getY(i) / .15 + .1) : u.setXY(i, .02, .02); }
     const roof = new THREE.InstancedMesh(lg, lm, cap); roof.count = 0; roof.frustumCulled = false; roof.receiveShadow = true; scene.add(roof);
     J.forEach((j, i) => T.forEach(t => { if (t.g === i) Object.assign(t, { len: j.L * t.s[2], w: j.W * t.s[0], h: j.H * t.s[1], wb: j.axles, r: j.axles[0][1] * t.s[1] }); }));
-    kit = { ms, roof, lm };
+    // parked rows further down the street: one static batch per body, refilled only when the viewer has moved on
+    const st = T.map((t, i) => { if (i > 4) return null; const G = geos[t.g], g = new THREE.BufferGeometry(), n = touch ? 50 : 190; for (const k in G.at) g.setAttribute(k, G.at[k]); g.setIndex(G.lo); g.setAttribute('iC', new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('iS', new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4)); const o = new THREE.InstancedMesh(g, ms[i][1].material, n); o.count = 0; o.cap = n; o.frustumCulled = false; o.receiveShadow = true; scene.add(o); return o; });
+    kit = { ms, roof, lm, st };
   }
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), v = new THREE.Vector3(), s = new THREE.Vector3(), col = new THREE.Color(); let view = null;
   return {
@@ -94,6 +96,12 @@ export function makeCars(scene, movers, touch) {
       const K = kit.ms[c.t]; if (D < movers.reach) put(K[2]); if (D > 9 && (X * view.f[0] + Y * view.f[1] + Z * view.f[2]) / D < view.k) return;
       put(K[D < (touch ? 16 : HI) && K[0].count < K[0].cap ? 0 : 1]);
       if (c.cab && D < 140 && kit.roof.count < cap) { const l = v.set(0, t.h / t.s[1] - .035, t.g ? -.15 : -.25).applyMatrix4(M); M.setPosition(l); const a = M.elements; for (let i = 0; i < 3; i++) { const k = 1 / t.s[i]; a[i * 4] *= k; a[i * 4 + 1] *= k; a[i * 4 + 2] *= k; } M.toArray(kit.roof.instanceMatrix.array, kit.roof.count++ * 16); }
+    },
+    park(L, height) {
+      if (!kit) return; for (const o of kit.st) if (o) o.count = 0;
+      for (const c of L) { const o = kit.st[c.t], t = T[c.t]; if (!o || o.count >= o.cap) continue; const n = o.count++, hx = Math.cos(c.h), hy = Math.sin(c.h), zf = height(c.x + hx * 1.4, c.y + hy * 1.4), zr = height(c.x - hx * 1.4, c.y - hy * 1.4);
+        E.set(-Math.atan2(zf - zr, 2.8), c.h + Math.PI / 2, 0); M.compose(v.set(c.x, (zf + zr) / 2, -c.y), Q.setFromEuler(E), s.set(...t.s)); o.setMatrixAt(n, M); col.set(c.c); const g = o.geometry.attributes; g.iC.setXYZ(n, col.r, col.g, col.b); g.iS.setXYZW(n, c.spin, c.turn, 0, 0); }
+      for (const o of kit.st) if (o) { o.visible = o.count > 0; o.instanceMatrix.needsUpdate = o.geometry.attributes.iC.needsUpdate = o.geometry.attributes.iS.needsUpdate = true; }
     },
     end() { if (!kit) return; for (const a of kit.ms) for (const o of a) { o.visible = o.count > 0; if (!o.visible) continue; o.instanceMatrix.needsUpdate = true; const g = o.geometry.attributes; if (g.iC) g.iC.needsUpdate = g.iS.needsUpdate = true; } kit.roof.visible = kit.roof.count > 0; kit.roof.instanceMatrix.needsUpdate = true; }
   };

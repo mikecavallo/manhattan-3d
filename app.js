@@ -1,6 +1,6 @@
 import { record, rentPane, ownPane, worksPane } from './records.js';
 import * as THREE from './lib/three.module.js';
-import { U, buildingMaterial, groundMaterial, waterMaterial, skyMaterial, treeMaterial, storeMaterial, propMaterial, marqueeMaterial, bladeMaterial, LOGO } from './materials.js';
+import { U, buildingMaterial, groundMaterial, waterMaterial, skyMaterial, treeMaterial, storeMaterial, propMaterial, loadGround, marqueeMaterial, bladeMaterial, LOGO } from './materials.js';
 import { timesSquare } from './times.js';
 import { dataRows, lmOf } from './landmarks.js';
 import { makeCrowd } from './people.js';
@@ -9,6 +9,10 @@ import { makeDetails } from './details.js';
 import { makeMovers } from './movers.js';
 import { makeCars } from './cars.js';
 import { makeWest } from './west.js';
+import { makePost } from './post.js';
+import { makeStreet } from './street.js';
+import { makeWindows, facing, hoursT } from './window.js';
+import { makeLayers } from './layers.js';
 
 const $ = id => document.getElementById(id), TS = 512, N = 65;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
@@ -17,12 +21,13 @@ const fail = m => { if (!$('load')) return say(m); $('load').classList.add('err'
 
 /* ---------- renderer ---------- */
 let renderer;
-try { renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: true, powerPreference: 'high-performance' }); }
+const fancy = !touch && !/[?&]plain/.test(location.search); // phones keep the direct path: no second pass, less heat
+try { renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: !fancy, powerPreference: 'high-performance' }); }
 catch (e) { fail('This needs WebGL 2, and this browser has it turned off. Try Chrome, Edge, Firefox or Safari with hardware acceleration on.'); throw e; }
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 const maxTex = Math.min(renderer.capabilities.maxTextureSize, touch ? 1536 : 3072);
-const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(55, 1, 1, 40000);
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(55, 1, 1, 40000), post = fancy ? makePost(renderer, touch) : null;
 scene.fog = new THREE.FogExp2(0xbcd0e0, .00007);
 const sun = new THREE.DirectionalLight(0xffffff, 3); sun.castShadow = true;
 const SM = touch ? 2048 : 4096; sun.shadow.mapSize.set(SM, SM); sun.shadow.bias = -.0004; sun.shadow.normalBias = .35;
@@ -59,7 +64,7 @@ function setHour(h) {
   sun.color.copy(mixc(cA.clone(), 0xff9350, 0xfff0dc, s * 2.4)); sun.intensity = lit ? 3.5 * clamp((s + .03) / .16, 0, 1) : .22;
   if (!lit) { sun.color.set(0x8aa2d8); d.set(.4, .75, .5).normalize(); }
   hemi.color.copy(U.zenith.value).lerp(U.horizon.value, .7); { const l = hemi.color.r * .25 + hemi.color.g * .65 + hemi.color.b * .1; hemi.color.lerp(cA.setRGB(l * 1.04, l, l * .95), .72 * day); } hemi.groundColor.set(0x6d675e).multiplyScalar(.3 + .7 * day); hemi.intensity = lerp(.55, 2.35, day);
-  renderer.toneMappingExposure = lerp(1.05, .82, day) * (rig && rig.mode === 'street' ? 1.28 : 1); aces(scene.fog.color.copy(U.horizon.value), renderer.toneMappingExposure);
+  renderer.toneMappingExposure = lerp(1.05, .82, day) * (rig && rig.mode === 'street' ? 1.28 : 1); scene.fog.color.copy(U.horizon.value); post || aces(scene.fog.color, renderer.toneMappingExposure);
   clearTimeout(envT); envT = setTimeout(() => { const o = envRT; envRT = pmrem.fromScene(envScene, 0, .1, 10); scene.environment = envRT.texture; scene.environmentIntensity = lerp(.5, .42, 1 - U.night.value); o && o.dispose(); }, envRT ? 90 : 0);
   shadowDirty = true;
   const hh = Math.floor(h) % 24, mm = Math.floor((h % 1) * 60); $('clock').textContent = ((hh + 11) % 12 + 1) + ':' + String(mm).padStart(2, '0') + (hh < 12 ? ' am' : ' pm');
@@ -110,7 +115,12 @@ function onWorker(e) {
     if (t.gm.map) t.gm.map.dispose(); const first = !t.gm.map; t.gm.map = x; t.gsize = m.size; if (first) t.gm.needsUpdate = true; t.ground.visible = true;
   } else if (m.t === 'detail') { // sharp ground patch under the camera
     const t = tiles.get(m.k); t.detReq = 0; const x = new THREE.Texture(m.bmp); x.flipY = false; x.colorSpace = THREE.SRGBColorSpace; x.anisotropy = 8; x.needsUpdate = true; x.onUpdate = () => { m.bmp.close && m.bmp.close(); x.onUpdate = null; };
-    if (t.det.tDet.value) t.det.tDet.value.dispose(); t.det.tDet.value = x; t.detAt = m.sub.join(); t.det.detR.value.set(t.x0 + m.sub[0], -(t.y0 + m.sub[1] + m.sub[2]), m.sub[2], 1);
+    if (m.mask) { const y = new THREE.Texture(m.mask); y.flipY = false; y.generateMipmaps = true; y.anisotropy = 8; y.needsUpdate = true; y.onUpdate = () => { m.mask.close && m.mask.close(); y.onUpdate = null; }; if (t.det.tMask.value) t.det.tMask.value.dispose(); t.det.tMask.value = y; }
+    if (t.det.tDet.value) t.det.tDet.value.dispose(); t.det.tDet.value = x; t.detAt = m.sub.join(); t.det.detR.value.set(t.x0 + m.sub[0], -(t.y0 + m.sub[1] + m.sub[2]), m.sub[2], m.mask ? 2 : 1);
+  } else if (m.t === 'tops') { const t = tiles.get(m.k); t.tops = m.top; t.topReq && t.topReq[1](); t.topReq = null;
+  } else if (m.t === 'curb') {
+    const t = tiles.get(m.k), o = new THREE.BufferGeometry(); t.curbReq = 0; o.setAttribute('position', new THREE.BufferAttribute(m.g.pos, 3)); o.setAttribute('normal', new THREE.BufferAttribute(m.g.nor, 3)); o.setAttribute('uv', new THREE.BufferAttribute(m.g.uv, 2)); o.setIndex(new THREE.BufferAttribute(m.g.idx, 1)); o.computeBoundingSphere();
+    if (t.curb) return; t.curb = new THREE.Mesh(o, t.gm); t.curb.receiveShadow = true; t.grp.add(t.curb);
   } else if (m.t === 'blockdone') { if (++blocksDone === blocksAll) progress(); pump(); }
   else if (m.t === 'error') { console.error(m.msg); if (m.of && m.of.t === 'block') { if ((m.of.tries = (m.of.tries || 0) + 1) < 3) { setTimeout(() => wOf(m.of.id).postMessage(m.of), 1200); } else { failed++; blocksDone++; progress(); pump(); } } }
 }
@@ -122,7 +132,7 @@ function progress() {
 function addTile(m) {
   const t = { ...m, id: ++tileId, x0: m.i * TS, y0: m.j * TS, grp: new THREE.Group() };
   t.grp.position.set(t.x0, 0, -t.y0); world.add(t.grp); tiles.set(m.k, t);
-  t.gm = gMat.clone(); t.det = { tDet: { value: null }, detR: { value: new THREE.Vector4(0, 0, 1, 0) } }; t.gm.onBeforeCompile = s => { gMat.onBeforeCompile(s); Object.assign(s.uniforms, t.det); }; t.gm.customProgramCacheKey = gMat.customProgramCacheKey;
+  t.gm = gMat.clone(); t.det = { tDet: { value: null }, tMask: { value: null }, detR: { value: new THREE.Vector4(0, 0, 1, 0) } }; t.gm.onBeforeCompile = s => { gMat.onBeforeCompile(s); Object.assign(s.uniforms, t.det); }; t.gm.customProgramCacheKey = gMat.customProgramCacheKey;
   t.ground = new THREE.Mesh(groundGeo(m.h, m.core ? 2 : 8), t.gm); t.ground.receiveShadow = true; t.ground.visible = false; t.grp.add(t.ground); t.gres = m.core ? 2 : 8;
   if (m.shore && m.shore.idx.length) { const s = new THREE.Mesh(geom(m.shore), shoreMat); s.receiveShadow = true; t.grp.add(s); }
   if (m.water) { const w = new THREE.Mesh(geom({ pos: m.water.pos, idx: m.water.idx }), wMat); w.receiveShadow = true; const s = new THREE.Mesh(geom({ pos: m.water.spos, idx: m.water.sidx }), shoreMat); t.grp.add(w, s); }
@@ -183,7 +193,6 @@ function treeC(c, x, y, ty) { const r = Math.abs(Math.sin(x * 12.9 + y * 78.2) *
 /* ---------- things near the camera (pools) ---------- */
 const M0 = new THREE.Matrix4(), M1 = new THREE.Matrix4(), cc = new THREE.Color(), vcMat = propMaterial({ vertexColors: true, roughness: .7, metalness: .15 }, 1);
 const pool = (g, mat, n, cast = true) => { const m = new THREE.InstancedMesh(g, mat, n); m.count = 0; m.frustumCulled = false; m.castShadow = cast; m.receiveShadow = true; scene.add(m); return m; };
-const treePool = pool(nearTree, nearTreeMat, touch ? 500 : 1500); treePool.setColorAt(0, cc.set(0xffffff));
 const G = 0x2c3a33, FURN = [
   [merge([[cyl(.13, .16, .55), 0x1d1f22], [sph(.14, 0, .58, 0), 0xb9bcbf], [cyl(.06, .06, .5, 0, 0, 0).rotateX(Math.PI / 2).translate(0, .4, -.25), 0xb9bcbf]]), 900],
   [merge([[box(1.8, .06, .42, 0, .42), 0x6b4d33], [box(1.8, .38, .05, 0, .5, -.22), 0x6b4d33], [box(.06, .44, .4, -.8), 0x26282a], [box(.06, .44, .4, .8), 0x26282a]]), 900],
@@ -203,6 +212,7 @@ const G = 0x2c3a33, FURN = [
 const subGeo = merge([[box(1.9, .04, 4.6, 0, .02), 0x17181a], [box(.06, 1.1, 4.6, -.95), G], [box(.06, 1.1, 4.6, .95), G], [box(1.9, 1.1, .06, 0, 0, -2.3), G], [box(1.9, .55, .08, 0, 2.05, 2.25), 0x111214], [box(1.9, .07, .1, 0, 2.52, 2.25), 0xf2f2f2], [box(.07, 2.1, .07, -.92, 0, 2.25), G], [box(.07, 2.1, .07, .92, 0, 2.25), G], [cyl(.05, .06, 2.6, -1.1, 0, 2.3), G], [cyl(.05, .06, 2.6, 1.1, 0, 2.3), G], [sph(.2, -1.1, 2.75, 2.3, 10), 0x2f9a5b, .8], [sph(.2, 1.1, 2.75, 2.3, 10), 0x2f9a5b, .8]]);
 const subPool = pool(subGeo, vcMat, 120);
 west = makeWest({ scene, merge, box, cyl, blob, vcMat, leafMat: nearTreeMat, height, touch });
+let life = null; // parked cars, sheds, leafy trees
 const detail = makeDetails({ pool, merge, box, cyl, sph, mat: vcMat, touch, height, forTiles });
 
 /* ---------- storefronts ---------- */
@@ -258,11 +268,7 @@ function refreshStores(px, py, R) {
 }
 function forTiles(px, py, R, f) { for (let i = Math.floor((px - R) / TS); i <= Math.floor((px + R) / TS); i++) for (let j = Math.floor((py - R) / TS); j <= Math.floor((py + R) / TS); j++) { const t = tiles.get(i + '_' + j); if (t) f(t); } }
 function refreshPools(px, py, low) {
-  const R = low ? (touch ? 170 : 270) : 0, T = [];
-  if (low) forTiles(px, py, R, t => { const a = t.trees; if (!a) return; for (let i = 0; i < a.length; i += 4) { const x = t.x0 + a[i] / 10, y = t.y0 + a[i + 1] / 10, d = (x - px) ** 2 + (y - py) ** 2; if (d < R * R) T.push([d, x, y, a[i + 2] / 10, a[i + 3]]); } });
-  T.sort((a, b) => a[0] - b[0]); const cap = treePool.instanceMatrix.count; let rad = R; if (T.length > cap) { rad = Math.sqrt(T[cap - 1][0]); T.length = cap; }
-  T.forEach((q, i) => { treeM(M0, q[1], height(q[1], q[2]), -q[2], q[3], q[4]); treePool.setMatrixAt(i, M0); treePool.setColorAt(i, treeC(cc, q[1], q[2], q[4])); });
-  treePool.count = T.length; treePool.instanceMatrix.needsUpdate = true; treePool.instanceColor.needsUpdate = true; U.near.value.set(px, -py, low ? rad : 0, 0);
+  life.refresh(px, py, low);
   const n = new Array(FURN.length).fill(0), Q = low ? 230 : 0;
   if (low) forTiles(px, py, Q, t => { const a = t.furn; if (!a) return; for (let i = 0; i < a.length; i += 4) { const k = a[i], x = t.x0 + a[i + 1] / 10, y = t.y0 + a[i + 2] / 10; if (Math.abs(x - px) > Q || Math.abs(y - py) > Q || n[k] >= FURN[k].instanceMatrix.count) continue; eu.set(0, a[i + 3] / 100, 0); qt.setFromEuler(eu); M0.compose(v1.set(x, height(x, y), -y), qt, v2.set(1, 1, 1)); FURN[k].setMatrixAt(n[k]++, M0); } });
   FURN.forEach((f, i) => { f.count = n[i]; f.instanceMatrix.needsUpdate = true; });
@@ -320,9 +326,10 @@ function follow(c, turn) { // advance to the next road piece; turn: -1 left, 1 r
   const want = -(turn || 0) * 1.57; opt.sort((x, y) => Math.abs(x[3] - want) - Math.abs(y[3] - want)); return opt[0];
 }
 const NC = touch ? 90 : 240, CAR = [], movers = makeMovers(scene, renderer, touch, NC * 3 + 460), fleet = makeCars(scene, movers, touch);
+life = makeStreet({ scene, pool, merge, box, cyl, mat: vcMat, touch, height, isSolid, forTiles, treeM, treeC, fleet, SR: touch ? 120 : 260 });
 let traffic = true;
 function carsStep(dt, px, py, low) {
-  fleet.begin(cam); if (low) fleet.load(); if (!traffic || !low || !W_.length || !fleet.ready) { CAR.length = 0; fleet.end(); return; }
+  fleet.begin(cam); if (low) fleet.load(); if (!low || !W_.length || !fleet.ready) { CAR.length = 0; fleet.end(); return; } for (const c of life.near()) fleet.add(c, height); if (!traffic) { CAR.length = 0; fleet.end(); return; }
   if (CAR.length < NC) { if (!carsStep.c || Math.hypot(carsStep.c[0] - px, carsStep.c[1] - py) > 120) carsStep.c = [px, py, W_.filter(w => w.p.some(q => Math.abs(q[0] - px) < 380 && Math.abs(q[1] - py) < 380))]; const l = carsStep.c[2]; for (let k = 0; k < 6 && l.length; k++) { const w = l[Math.random() * l.length | 0], i = 1 + (Math.random() * (w.p.length - 1) | 0), d = w.ow || Math.random() < .5 ? 1 : -1, n = Math.max(1, w.ow ? w.n : w.n >> 1), c = { w, i: d > 0 ? i : i - 1, d, s: Math.random() * 9, ln: Math.random() * n | 0, spin: 0, turn: 0, brake: 0, ...fleet.pick(n, py) }; if (!c.w.p[c.i - c.d]) continue; const q = pos(c); if (CAR.some(o => o.x !== undefined && Math.hypot(o.x - q[0], o.y - q[1]) < (o.len + c.len) / 2 + 2.5)) continue; CAR.push(c); if (CAR.length >= NC) break; } }
   const st = rig.mode === 'street' && rig.eye - height(px, py) < 4;
   for (let k = CAR.length - 1; k >= 0; k--) {
@@ -548,7 +555,8 @@ function stream() {
     const g = !t.core ? (t.d < 2500 ? 256 : 128) : t.d < (st ? 45 : 60) ? maxTex : t.d < 420 ? Math.min(2048, maxTex) : t.d < 1500 ? 1024 : t.d < 3500 ? 512 : 256;
     if (!t.painting && (g > t.gsize || g * 4 <= t.gsize && t.d > 700) && paints < 3) { t.painting = 1; paints++; wOf(t.k).postMessage({ t: 'paint', k: t.k, size: g }); }
     if (t.core && low && t.d < 60 && !t.detReq && t.gsize >= 1024) { const q = v => clamp(Math.round((v - DW / 2) / 32) * 32, 0, TS - DW), sub = [q(px - t.x0), q(py - t.y0), DW]; if (sub.join() !== t.detAt) { t.detReq = 1; wOf(t.k).postMessage({ t: 'paint', k: t.k, size: touch ? 1536 : 2048, sub }); } }
-    else if (t.detAt && (t.d > 160 || !low && pz > 400)) { t.det.tDet.value.dispose(); t.det.tDet.value = null; t.det.detR.value.w = 0; t.detAt = null; }
+    else if (t.detAt && (t.d > 160 || !low && pz > 400)) { t.det.tDet.value.dispose(); t.det.tDet.value = null; if (t.det.tMask.value) { t.det.tMask.value.dispose(); t.det.tMask.value = null; } t.det.detR.value.w = 0; t.detAt = null; }
+    if (t.core && low && t.d < 130 && !t.curb && !t.curbReq) { t.curbReq = 1; wOf(t.k).postMessage({ t: 'curb', k: t.k }); } else if (t.curb && (t.d > 320 || !low && pz > 400)) { t.grp.remove(t.curb); t.curb.geometry.dispose(); t.curb = null; }
     const gr = t.core ? (t.d < 900 ? 1 : 2) : 8; if (gr !== t.gres) { t.ground.geometry.dispose(); t.ground.geometry = groundGeo(t.h, gr); t.gres = gr; }
     if (t.treem) { t.treem.visible = t.d < (touch ? 2200 : 5200); t.treem.geometry = t.d > 800 ? tinyTree : farTree; }
     if (!t.b) return;
@@ -568,7 +576,7 @@ async function roofTex(t) {
 let lastPool = null, lastSh = null;
 function around() {
   const px = cam.position.x, py = -cam.position.z, agl = cam.position.y - height(px, py), low = agl < 260, fx = rig.mode === 'street' || agl < 60 ? px : lerp(px, rig.x, .5), fy = rig.mode === 'street' || agl < 60 ? py : lerp(py, rig.y, .5);
-  if (!lastPool || lastPool[2] !== low || low && Math.hypot(lastPool[0] - fx, lastPool[1] - fy) > 18 || lastPool[3] !== tiles.size) { lastPool = [fx, fy, low, tiles.size]; refreshPools(fx, fy, low); if (low) refreshStores(fx, fy, rig.mode === 'street' ? 330 : 420); else { stores.count = awn.count = marq.count = blades[0].count = blades[1].count = 0; nearStores = []; } shadowDirty = true; }
+  if (!lastPool || lastPool[2] !== low || low && Math.hypot(lastPool[0] - fx, lastPool[1] - fy) > 18 || lastPool[3] !== tiles.size || life.stale || fleet.ready !== lastPool[4]) { life.stale = false; lastPool = [fx, fy, low, tiles.size, fleet.ready]; refreshPools(fx, fy, low); if (low) refreshStores(fx, fy, rig.mode === 'street' ? 330 : 420); else { stores.count = awn.count = marq.count = blades[0].count = blades[1].count = 0; nearStores = []; } shadowDirty = true; }
   return low;
 }
 function shadows() {
@@ -583,13 +591,13 @@ let hoverAt = null;
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 function hit(mx, my, maxD) {
   pick(mx, my); ray.far = maxD || 9000; const M = [], r = ray.ray; for (const t of tiles.values()) { const m = t.near || t.far; if (m && t.d < ray.far) M.push(m); }
-  const h = ray.intersectObjects(M, false)[0]; ray.far = Infinity; if (!h) return null; const b = h.object.geometry.attributes.aB.getX(h.face.a); return { t: h.object.userData.t, b, d: h.distance, p: h.point, r };
+  const h = ray.intersectObjects(M, false)[0]; ray.far = Infinity; if (!h) return null; const b = h.object.geometry.attributes.aB.getX(h.face.a); return { t: h.object.userData.t, b, d: h.distance, p: h.point, n: h.face.normal, r };
 }
 function storeHit(mx, my) { if (!nearStores.length) return null; const g = pick(mx, my), h = ray.intersectObject(stores, false)[0]; return h && nearStores[h.instanceId] ? { l: nearStores[h.instanceId], d: h.distance } : null; }
 function tap(mx, my) {
   if (rig.tw) return; const h = hit(mx, my), s = storeHit(mx, my), g = toGround(mx, my, rig.mode === 'street' ? rig.eye - 1.7 : rig.gy), gd = g ? Math.hypot(g[0] - cam.position.x, g[1] + cam.position.z, cam.position.y - height(...g)) : 1e9;
   if (s && s.d < (h ? h.d + .6 : 1e9)) { show(s.l[4], s.l[1][6], s.l[1][0]); return; }
-  if (h && h.d < gd + 1) { show(h.t, h.b); return; }
+  if (h && h.d < gd + 1) { const n = h.n; show(h.t, h.b, undefined, n && Math.abs(n.y) < .5 ? { p: [h.p.x, -h.p.z, h.p.y], n: [n.x, -n.z] } : undefined); return; }
   closeCard(); if (touch && rig.mode === 'street' && g && gd < 160) glide(g);
 }
 function glide(g) { const d = Math.hypot(g[0] - rig.sx, g[1] - rig.sy), n = 40, ms = clamp(d * 45, 300, 2200), dx = (g[0] - rig.sx) / n, dy = (g[1] - rig.sy) / n; stopCruise(); let i = 0; const f = () => { if (rig.mode !== 'street' || i++ >= n || !step(dx, dy)) return; setTimeout(f, ms / n); }; f(); }
@@ -598,16 +606,16 @@ const cap = s => s.replace(/\b[A-Z]{3,}\b/g, w => w[0] + w.slice(1).toLowerCase(
 const CATN = { food: 'Restaurant', cafe: 'Cafe', bar: 'Bar', grocery: 'Food and drink store', clothing: 'Clothing and accessories', beauty: 'Beauty and personal care', pharmacy: 'Pharmacy', bank: 'Bank', laundry: 'Laundry and dry cleaning', electronics: 'Electronics', home: 'Home and hardware', culture: 'Culture and entertainment', hotel: 'Hotel', fitness: 'Fitness', gallery: 'Art gallery', shop: 'Shop', school: 'School', worship: 'Place of worship', health: 'Health', civic: 'Public service', sweets: 'Bakery and sweets', unnamed: 'Shop', vacant: 'Vacant storefront' };
 const SRC = ['Shape from the city 3D survey', 'Shape from OpenStreetMap 3D parts', 'Shape from the city footprint and roof height'];
 let sel = null;
-function show(t, b, store) {
+function show(t, b, store, at) {
   const r = t.b[b], ft = Math.round(r[7] / 10 * 3.28084), S = [...(t.s || []).filter(s => s[6] === b).map(s => [s[0], s[1]]), ...(t.v || []).filter(s => s[2] === b).map(s => [s[0], s[1]])];
-  sel = { t, b, x: t.x0 + r[16], y: t.y0 + r[17], h: Math.max(r[7], r[19]) / 10 }; U.sel.value = b; U.selTile.value = t.id;
+  sel = { t, b, x: t.x0 + r[16], y: t.y0 + r[17], h: Math.max(r[7], r[19]) / 10, at }; stopWin(); U.sel.value = b; U.selTile.value = t.id;
   const title = store || r[1] || r[2] || 'Unnamed building', sub = store ? CATN[index.cats[(S.find(s => s[0] === store) || [0, 0])[1]]] + (r[2] ? ' at ' + r[2] : '') : r[1] && r[2] ? r[2] : '';
   const F = [['Roof height', ft + ' ft'], ['Floors', r[5]]]; if (r[4]) F.push(['Built', r[4]]); if (r[3]) F.push(['Use', index.cls[r[3][0]] || r[3]]); if (r[6] > 1) F.push(['Homes', r[6].toLocaleString()]); if (r[13]) F.push(['Architect', r[13]]); if (r[14]) F.push(['Style', r[14]]); if (r[15]) F.push(['Historic district', cap(r[15]).replace(/ Historic District/i, '')]);
   $('ct').textContent = title; $('cs').textContent = sub; $('cf').innerHTML = F.map(([a, v]) => `<div><dt>${a}</dt><dd>${esc(v)}</dd></div>`).join(''); for (const k of ['cr', 'cw', 'cb']) $(k).innerHTML = '';
   const N = S.filter(s => s[0]), nU = S.filter(s => index.cats[s[1]] === 'unnamed').length, nV = S.length - N.length - nU, more = [nU && `${nU === 1 ? 'One' : nU} ${N.length ? 'more ' : ''}${nU === 1 ? 'shop' : 'shops'} here ${nU === 1 ? 'is' : 'are'} on the city\'s storefront list, with no name we could confirm.`, nV && `${nV === 1 ? 'One storefront was' : nV + ' storefronts were'} reported empty at the end of 2025.`].filter(Boolean).join(' ');
   $('cl').innerHTML = (N.length ? '<ul>' + N.map(s => `<li${s[0] === store ? ' class="on"' : ''}><span>${esc(s[0])}</span><small>${CATN[index.cats[s[1]]]}</small></li>`).join('') + '</ul>' : '') + (more ? `<p class="fine">${more}</p>` : '');
-  $('cn').textContent = SRC[r[18]] + (lmOf(r) ? ', with landmark details modeled by hand' : '') + (r[0] ? '. City building no. ' + r[0] + '.' : '.'); $('card').hidden = false; tabs(store !== undefined ? 'cl' : 0); frameView(); $('cbody').scrollTop = 0; if (look === 'lock') cardTip();
-  const s = sel; if (r[0]) record(t.k, r[0]).then(q => { if (sel !== s || !q) return; $('cr').innerHTML = rentPane(...q); $('cw').innerHTML = ownPane(...q); $('cb').innerHTML = worksPane(q[0]); tabs(store !== undefined ? 'cl' : 0); }).catch(e => { console.warn('City records did not load: ' + e.message); if (sel === s) $('cb').innerHTML = '<p class="fine">The owner, price and rent records did not load. Close this and tap the building again.</p>'; });
+  $('cn').textContent = SRC[r[18]] + (lmOf(r) ? ', with landmark details modeled by hand' : '') + (r[0] ? '. City building no. ' + r[0] + '.' : '.'); $('csv').setAttribute('aria-pressed', lay.has(t, b)); $('csv').textContent = lay.has(t, b) ? 'Saved' : 'Save'; $('card').hidden = false; tabs(store !== undefined ? 'cl' : 0); frameView(); $('cbody').scrollTop = 0; if (look === 'lock') cardTip();
+  const s = sel; if (r[0]) record(t.k, r[0]).then(q => { if (sel !== s || !q) return; $('cr').innerHTML = rentPane(...q); $('cw').innerHTML = ownPane(...q); folioButton(t, b); $('cb').innerHTML = worksPane(q[0]); tabs(store !== undefined ? 'cl' : 0); }).catch(e => { console.warn('City records did not load: ' + e.message); if (sel === s) $('cb').innerHTML = '<p class="fine">The owner, price and rent records did not load. Close this and tap the building again.</p>'; });
 }
 const TABS = [['cr', 'Rent'], ['cw', 'Owner'], ['cg0', 'Building'], ['cl', 'Shops']]; let tabWant = 'cr';
 function tabs(k) {
@@ -623,6 +631,70 @@ $('cx').onclick = closeCard;
 { const c = $('card'), h = $('chead'); let y0 = null; h.addEventListener('pointerdown', e => { if (!sheet() || e.target.closest('button')) return; y0 = e.clientY; h.setPointerCapture(e.pointerId); }); h.addEventListener('pointermove', e => { if (y0 !== null) c.style.transform = `translateY(${Math.max(0, e.clientY - y0)}px)`; }); const end = e => { if (y0 === null) return; const d = e.clientY - y0; y0 = null; c.style.transform = ''; if (d > 60) closeCard(); }; h.addEventListener('pointerup', end); h.addEventListener('pointercancel', end); }
 $('cg').onclick = () => { if (!sel) return; const s = sel, q = nearestStreets(s.x, s.y)[0]; if (!q) return; const back = Math.max(6, Math.min(40, s.h * .5)), a = q[2], sg = Math.random() < .5 ? 1 : -1, x = q[3] + Math.cos(a) * back * sg, y = q[4] + Math.sin(a) * back * sg; if (rig.mode === 'street') toMap(true); enterStreet(x, y, Math.atan2(s.x - x, s.y - y)); };
 $('co').onclick = () => { if (sel) goTo(sel.x, sel.y, { dist: Math.max(180, sel.h * 2.4), pitch: .45 }); };
+
+/* ---------- layers, shortlist, links ---------- */
+const lay = makeLayers({ tiles, U, index: () => index, goTo, show, rig, say: m => say(m), life, link: copyLink, picture });
+function folioButton(t, b) { lay.get().then(() => { if (!sel || sel.t !== t || sel.b !== b) return; const o = lay.ownerOf(t, b); if (!o || o[1] < 2) return; const e = document.createElement('button'); e.type = 'button'; e.className = 'fol'; e.textContent = `Show all ${o[1]} buildings under this owner`; e.onclick = () => { closeCard(); lay.setOwner(o[0]); }; const d = $('cw').querySelector('.rows'); d && d.after(e); }).catch(() => {}); }
+$('csv').onclick = () => { if (!sel) return; lay.toggle(sel.t, sel.b); const on = lay.has(sel.t, sel.b); $('csv').setAttribute('aria-pressed', on); $('csv').textContent = on ? 'Saved' : 'Save'; };
+const n1 = v => +v.toFixed(1), n3 = v => +v.toFixed(3);
+function viewLink() { // everything needed to stand in the same spot again
+  const P = []; if (win && win.S[win.i]) { const s = win.S[win.i]; P.push('window=' + [win.t.k, win.r[0], win.f, n1(s[0]), n1(s[1]), n3(s[2]), n3(s[3])].join('.').replace(/(\.\d*?)0+(?=\.|$)/g, '$1')); P[0] = 'window=' + [win.t.k, win.r[0], win.f, n1(s[0]), n1(s[1]), n3(s[2]), n3(s[3])].join('~'); }
+  else P.push(rig.mode === 'street' ? 'at=' + ['s', n1(rig.sx), n1(rig.sy), n1(rig.eye - height(rig.sx, rig.sy)), n3(rig.yaw % 6.28319), n3(rig.spitch)].join('~') : 'at=' + ['m', Math.round(rig.x), Math.round(rig.y), Math.round(rig.dist), n3(rig.yaw % 6.28319), n3(rig.pitch)].join('~'));
+  P.push('hour=' + n1(hour)); if (sel && sel.t.b[sel.b][0]) P.push('b=' + sel.t.k + '.' + sel.t.b[sel.b][0]); if (lay.state) P.push(lay.state); return P.join('&');
+}
+function copyLink(h, get) { const u = location.href.split('#')[0].replace(/[?&]embed=?1?/, '') + '#' + (h || viewLink()); if (get) return u; const ok = () => say('Link copied. It opens this exact view.'); if (touch && navigator.share) return navigator.share({ title: 'Manhattan in 3D', url: u }).catch(() => {}); (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(ok, () => { freeMouse(); prompt('Copy this link', u); }); }
+function picture() { // the frame on screen, without the buttons, with the credit the map data asks for
+  draw(); const w = cv.width, h = cv.height, c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'), k = Math.max(12, h / 58); x.drawImage(cv, 0, 0); x.font = `600 ${k}px Inter,Helvetica,Arial,sans-serif`; x.textBaseline = 'bottom'; x.shadowColor = 'rgba(0,0,0,.8)'; x.shadowBlur = k * .5; x.fillStyle = '#fff'; x.fillText('Manhattan in 3D', k, h - k * .8); x.textAlign = 'right'; x.font = `400 ${k * .72}px Inter,Helvetica,Arial,sans-serif`; x.fillText('Map data: City of New York, © OpenStreetMap contributors', w - k, h - k * .8);
+  c.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'manhattan-3d.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); say('Picture saved'); }, 'image/png');
+}
+if (/[?&]embed/.test(location.search)) { document.body.classList.add('embed'); const a = $('full'); a.hidden = false; a.onclick = () => { a.href = copyLink(null, true); }; }
+const byBin = (k, bin) => { const t = tiles.get(k), i = t && t.b ? t.b.findIndex(b => b[0] === +bin) : -1; return i < 0 ? null : [t, i]; };
+let goal = null; function readLink() { const h = Object.fromEntries(new URLSearchParams(location.hash.slice(1))); goal = Object.keys(h).length ? h : null; if (goal && goal.hour) { setHour(clamp(+goal.hour || 14, 4, 23.9)); $('hour').value = hour; } if (goal && goal.at) { const [m, x, y] = goal.at.split('~'); if (isFinite(x) && isFinite(y) && m === 'm') { const [, , , d, a, p] = goal.at.split('~').map(Number); rig.x = +x; rig.y = +y; rig.dist = clamp(d || 900, 30, 21000); rig.yaw = a || 0; rig.pitch = clamp(p || .5, .1, 1.5); rig.tw = null; } } }
+function toGoal() { // once the city is in
+  const g = goal; goal = null; if (!g) return; const at = g.at && g.at.split('~');
+  if (g.window) { const [k, bin, f, x, y, nx, ny] = g.window.split('~'), w = byBin(k, bin); if (w) openWindow(w[0], w[1], { f: +f || 1, p: [+x, +y, 0], n: [+nx, +ny] }); }
+  else if (at && at[0] === 's' && at.slice(1).every(v => isFinite(v))) { const [, x, y, e, a, p] = at.map(Number); enterStreet(x, y, a, 1); const k = setInterval(() => { if (rig.mode !== 'street') return; clearInterval(k); rig.spitch = clamp(p, -1.4, 1.4); if (e > 3) { rig.fly = true; rig.eye = height(x, y) + e; rig.z = rig.eye - 1.72; lastPool = null; } }, 60); }
+  if (g.b && !g.window) { const w = byBin(...g.b.split('.')); if (w) show(...w); }
+  if (g.layer) { const [id, a, b] = g.layer.split('.'); lay.setLayer(id, a ? [a / 1000, b / 1000] : 0); } if (g.owner) lay.setOwner(+g.owner); if (g.list) lay.addList(g.list.split('~').map(s => s.split('.')).filter(s => s.length === 2 && +s[1]).map(s => [s[0], +s[1]]).slice(0, 12));
+}
+addEventListener('hashchange', () => { readLink(); toGoal(); });
+
+/* ---------- the view from a window ---------- */
+const parkL = []; J('search.json').then(d => { for (const k of d.k) if (k[0]) parkL.push(k); }).catch(() => {});
+const askTops = (x, y, R) => Promise.all([...tiles.values()].filter(t => t.b && !t.tops && Math.hypot(t.x0 + 256 - x, t.y0 + 256 - y) < R + 360).map(t => { if (!t.topReq) { let f; const p = new Promise(r => { f = r; }); t.topReq = [p, f]; wOf(t.k).postMessage({ t: 'tops', k: t.k }); } return t.topReq[0]; }));
+const views = makeWindows({ tiles, height, askTops, labels: () => labels, parks: () => parkL }); let win = null;
+const floorZ = (r, f) => { const fh = r[12] / 100; return r[8] / 10 + (f < 2 ? 1.65 : Math.max(fh, 3.7) + (f - 2) * fh + 1.55); }, floorsOf = r => { const h = (r[19] || r[7]) / 10, fh = r[12] / 100; return Math.max(1, Math.min(r[5] || 999, Math.floor((h - Math.max(fh, 3.7) - 1.2) / fh) + 1 + (h > 6 ? 1 : 0))); };
+// at: where on the wall the person tapped { p, n }, or a saved spot
+async function openWindow(t, b, at) {
+  const r = t.b[b], fl = floorsOf(r); closeCard(); hint();
+  let f = at && at.f ? clamp(at.f, 1, fl) : at ? clamp(Math.round((at.p[2] - r[8] / 10 - Math.max(r[12] / 100, 3.7)) / (r[12] / 100) + 1.5), 1, fl) : Math.max(1, Math.round(fl * .7));
+  win = { t, b, r, fl, f, i: -1, S: [] }; $('wname').textContent = r[1] || r[2] || 'This building'; $('wf').max = fl; $('wf').disabled = fl < 2; $('win').hidden = false; document.body.classList.add('win'); stopWin.at = null; $('wout').innerHTML = '<p class="fine">Working out the view.</p>';
+  const w = win, base = { x: t.x0 + r[16], y: t.y0 + r[17] }; if (rig.mode === 'street') toMap(true);
+  const pick = at && (at.n || at.i !== undefined); w.at = at; w.busy = 1; const S = w.S = views.stops(t, b, floorZ(r, f)); let i = 0;
+  if (at && at.p && S.length) { let q = 1e9; S.forEach((s, k) => { const d = Math.hypot(s[0] - at.p[0], s[1] - at.p[1]) + (at.n ? 30 * (1 - s[2] * at.n[0] - s[3] * at.n[1]) : 0); if (d < q) { q = d; i = k; } }); }
+  w.i = i; const s = S[i] || [base.x, base.y, 0, 1]; tween({ x: s[0], y: s[1], dist: 60, yaw: Math.atan2(s[2], s[3]), pitch: .12 }, 1100, () => { if (win !== w) return; setMode('street'); w.busy = 0; stand(true); });
+  await views.load(base.x, base.y); if (win !== w) return; w.ready = 1;
+  if (!pick && !w.busy) { best(w); } else if (!pick) w.pickBest = 1; else if (!w.busy) report();
+}
+function best(w) { const z = floorZ(w.r, w.f); w.S = views.stops(w.t, w.b, z); let q = -1; w.S.forEach((s, k) => { const v = views.look([s[0] + s[2] * .5, s[1] + s[3] * .5, z], [s[2], s[3]]), g = v.sky + v.sees.length * .06 + Math.min(1, s[4] / 14) * .1; if (g > q) { q = g; w.i = k; } }); stand(true); }
+function stand(turn) {
+  const w = win; if (!w) return; const z = floorZ(w.r, w.f), old = w.S[w.i]; const S = w.S = views.stops(w.t, w.b, z); if (!S.length) { $('wout').innerHTML = '<p class="fine">This building has no open wall at that height. Try another floor.</p>'; return label(w); }
+  if (old) { let q = 1e9; S.forEach((s, k) => { const d = Math.hypot(s[0] - old[0], s[1] - old[1]) + 20 * (1 - s[2] * old[2] - s[3] * old[3]); if (d < q) { q = d; w.i = k; } }); } w.i = clamp(w.i, 0, S.length - 1); const s = S[w.i];
+  if (w.pickBest && w.ready) { w.pickBest = 0; return best(w); }
+  rig.sx = s[0] + s[2] * .45; rig.sy = s[1] + s[3] * .45; rig.eye = z; rig.z = z - 1.72; rig.fly = true; rig.air = false; rig.vx = rig.vy = rig.vz = 0; if (turn) { rig.yaw = Math.atan2(s[2], s[3]); rig.spitch = clamp(-(z - height(rig.sx, rig.sy)) / 900, -.16, -.02); } stopWin.at = [rig.sx, rig.sy, z]; lastPool = null; shadowDirty = true; label(w); report();
+}
+function label(w) { const s = w.S[w.i]; $('wf').value = w.f; $('wt').textContent = `Floor ${w.f} of ${w.fl}` + (s ? `, facing ${facing(s[2], s[3])}` : ''); $('wl').disabled = $('wr').disabled = w.S.length < 2; }
+let repT = 0; function report() {
+  const w = win; if (!w || !w.ready) return; clearTimeout(repT); repT = setTimeout(() => {
+    if (win !== w) return; const s = w.S[w.i]; if (!s) return; const z = floorZ(w.r, w.f), p = [s[0] + s[2] * .5, s[1] + s[3] * .5, z], n = [s[2], s[3]], v = views.look(p, n), u = views.sun(p, n), open = v.sky > .82 ? 'Wide open' : v.sky > .62 ? 'Mostly open' : v.sky > .4 ? 'Partly blocked' : 'Boxed in';
+    const mi = v.far > 1609 ? (v.far / 1609).toFixed(1) + ' miles' : Math.round(v.far * 3.281 / 10) * 10 + ' ft', sees = v.sees.slice(0, 7);
+    w.rep = { v, u }; $('wout').innerHTML = `<dl class="beds sun">${u.map(d => `<div><dt>Sun, ${d.name}</dt><dd>${hoursT(d.min)}</dd></div>`).join('')}</dl><dl class="rows"><div><dt>Outlook</dt><dd>${open}<small>${v.near < 400 ? 'Nearest building straight ahead at this height: ' + Math.round(v.near * 3.281 / 5) * 5 + ' ft.' : 'Nothing this tall straight ahead.'} You can see about ${mi}.</small></dd></div><div><dt>In view</dt><dd>${sees.length ? esc(sees.join(', ').replace(/^./, c => c.toUpperCase())) : 'Neighboring buildings'}</dd></div><div><dt>Direct sun</dt><dd class="sm">${u.map(d => `${d.name}: ${d.runs.length ? d.runs.join(', ') : 'none'}`).join('<br>')}</dd></div></dl><p class="fine">Measured in this model from surveyed building heights. Trees, awnings and window size are left out, and floor heights are averages.</p>`;
+  }, 120);
+}
+function stopWin(keep) { if (!win) return; win = null; stopWin.at = null; $('win').hidden = true; document.body.classList.remove('win'); hint(); }
+$('wf').oninput = e => { if (win) { win.f = +e.target.value; stand(false); } }; $('wl').onclick = () => { if (win && win.S.length) { win.i = (win.i + win.S.length - 1) % win.S.length; const w = win; stand(true); } }; $('wr').onclick = () => { if (win && win.S.length) { win.i = (win.i + 1) % win.S.length; stand(true); } };
+$('wx').onclick = () => { const w = win; stopWin(); if (w) { goTo(w.t.x0 + w.r[16], w.t.y0 + w.r[17], { dist: Math.max(180, w.r[7] / 10 * 2.2), pitch: .42 }); show(w.t, w.b); } };
+$('cv').onclick = () => { if (sel) openWindow(sel.t, sel.b, sel.at); };
 
 /* ---------- search ---------- */
 let SD = null, sres = [], si = -1;
@@ -713,22 +785,28 @@ function frame(now) {
   const agl = cam.position.y - height(cam.position.x, -cam.position.z), st = rig.mode === 'street';
   if (st) { let n = agl > 6 ? .6 : .2; if (agl > 60) { let top = 0; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const t = tileAt(cam.position.x + i * TS, -cam.position.z + j * TS); if (t) top = Math.max(top, t.top || 0); } n = clamp((cam.position.y - top) * .25, .6, 40); } if (Math.abs(n / cam.near - 1) > .15) { cam.near = n; cam.far = 45000; cam.updateProjectionMatrix(); } }
   scene.fog.density = st && agl < 500 ? lerp(.00022, .00012, agl / 500) : lerp(.00013, .000035, clamp(cam.position.y / 5000, 0, 1));
+  if (win && stopWin.at && Math.hypot(rig.sx - stopWin.at[0], rig.sy - stopWin.at[1], rig.eye - stopWin.at[2]) > 2.5) stopWin(); // walked off
   if (now - k250 > 220) { k250 = now; stream(); hud(); tip(); if (west.step(cam.position.x, -cam.position.z, WT.every(k => tiles.has(k)))) shadowDirty = true; toDeck(); }
   const low = around(), rr = clamp(agl * 1.5, 42, 130), day = low && agl < 130 && U.night.value < .6; movers.begin(); movers.reach = day ? rr * 1.35 : 0; carsStep(dt, cam.position.x, -cam.position.z, low); crowd.step(dt, cam, traffic && low && agl < 120, nearStores, st && agl < 4, calm); movers.end();
   if (!dbg.pause) { dirOf(rig.yaw, 0, tmp); movers.render(cam, day, cam.position.x + tmp.x * rr * .6, cam.position.y - agl, cam.position.z + tmp.z * rr * .6, rr); }
   if (tsq) tsq.update(cam.position.x, cam.position.z); shadows();
-  if (!dbg.pause) renderer.render(scene, cam); labelsStep();
+  if (!dbg.pause) draw(); labelsStep();
+}
+function draw() {
+  if (!post) return renderer.render(scene, cam);
+  const d = scene.fog.density; scene.fog.density = 0; post.render(scene, cam, { dens: d, bloom: lerp(.10, .22, U.night.value), low: U.night.value * .5 }); scene.fog.density = d;
 }
 async function start() {
-  setHour(hour); $('hour').value = hour; setMode('fly'); rig.map || toFlight(); jumps();
+  setHour(hour); $('hour').value = hour; setMode('fly'); readLink(); rig.map || toFlight(); jumps();
   index = await J('index.json'); roofSet = new Set(index.roofs.map(r => r.join('_')));
   for (const k in index.bytes) { const [a, b] = k.split('_').map(Number); totalB += index.bytes[k]; queue.push({ t: 'block', id: a * 3 + '_' + b * 3, url: new URL('data/b/' + k + '.json', location.href).href, bytes: index.bytes[k], cx: (a + .5) * 3 * TS, cy: (b + .5) * 3 * TS }); }
   blocksAll = queue.length; requestAnimationFrame(frame); pump();
+  loadGround(touch).catch(e => console.warn('Street textures did not load: ' + e.message));
   loadWalls(touch).catch(e => console.warn('Wall photos did not load: ' + e.message));
   loadLogos().catch(e => console.warn('The shop logos did not load: ' + e.message));
   timesSquare(scene, touch, calm).then(t => { tsq = t; crowd.plaza = t.D.q; }).catch(e => console.warn('Times Square screens did not load: ' + e.message));
   let br, big;[streets, roads, subway, labels, br, big] = await Promise.all(['streets.json', 'roads.json', 'subway.json', 'labels.json', 'bridges.json', 'big.json'].map(J)); indexStreets(); buildLabels();
-  const w = setInterval(() => { if (blocksDone >= blocksAll) { clearInterval(w); buildBridges(br, big); shadowDirty = true; if (!touch) legend(true); } }, 200);
+  const w = setInterval(() => { if (blocksDone >= blocksAll) { clearInterval(w); buildBridges(br, big); shadowDirty = true; toGoal(); if (!touch) legend(true); } }, 200);
 }
-window.__m = { west, dbg, rig, hit, storeHit, tiles, cam, enterStreet, goTo, setHour, renderer, startCruise, show, crowd, get tsq() { return tsq; }, CAR, fleet, movers, U, get look() { return look; }, setMap, above, floorAt, roofAt, get done() { return blocksDone >= blocksAll; }, street, height };
+window.__m = { lay, viewLink, openWindow, views, get win() { return win; }, post, life, west, dbg, rig, hit, storeHit, tiles, cam, enterStreet, goTo, setHour, renderer, startCruise, show, crowd, get tsq() { return tsq; }, CAR, fleet, movers, U, get look() { return look; }, setMap, above, floorAt, roofAt, get done() { return blocksDone >= blocksAll; }, street, height };
 start().catch(e => { console.error(e); fail(location.protocol === 'file:' ? 'Open this through a web server. Browsers block the data files when the page is opened straight from disk.' : 'The map data did not load (' + e.message + '). Reload to try again.'); });
