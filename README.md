@@ -51,9 +51,37 @@ It plays like Minecraft. The mouse is your head, WASD is your feet. No button to
 
 ![Aiming at the Flatiron Building opens a card with its height, floors, year and architect](docs/controls.jpg)
 
-On a phone, drag to look and use the on-screen arrows to walk.
+### On a phone
+
+![Walking down West 14th Street on a phone, with the stick at the lower left](docs/phone.jpg)
+
+| Input | What it does |
+| --- | --- |
+| Stick, lower left | Walk. Push it all the way to run. With one thumb, pushing sideways also turns you |
+| Drag anywhere else | Look around |
+| Two fingers apart / together | Go forward / back |
+| **Fly** | Lift off. Hold ▲ and ▼ to climb and drop, **Land** to come down |
+| Tap a building | Open its record. Pull the card down to close it |
+| **Map** | Back to the map: drag to move, pinch to zoom, twist to turn, two fingers up or down to tilt |
+| Pinch right in, or double-tap | Drop onto that street |
+
+Time of day, labels and traffic are under **More**.
 
 The slider at the bottom sets the time of day. **Drive** takes you down the street by itself, **Traffic** and **Labels** turn those on and off, and the buttons along the top jump to well-known places.
+
+## Look up a building
+
+Click any building for its record. 45,100 buildings have one.
+
+![A building's card with rent, owner and upkeep](docs/record.jpg)
+
+- **Rent.** Asking rents in the neighborhood by apartment size, an estimate of what tenants in the building pay on average, whether it has rent-stabilized homes, open hazardous violations, a year of heat, noise and pest complaints, bedbug filings, and housing court cases.
+- **Owner.** Who owns it, the last full sale, the latest and median apartment sale in condos and co-ops, the city's valuation, the property tax, and how much more the zoning would allow.
+- **Building.** Height, floors, year, use, architect, active permits, sidewalk shed, facade inspection, energy grade and flood zone.
+
+**How the rent estimate works.** Nobody publishes the real rent for every building. The city did publish the income of about 4,000 Manhattan rental buildings, so a small model learns the link between a building's income, valuation, size, age and place. It is then matched to the average rents the Rent Guidelines Board reports for 2024 ($2,989 in core Manhattan, $1,549 uptown). On buildings held back for testing, half the estimates were within 11% of the published figure, 80% within 22%, and 90% within 30%. The card shows the 80% range. It is an average over everyone living there, including tenants who moved in long ago. It is not the price of an empty apartment.
+
+People who own a one to three family home are shown as "A private individual". Records lag real life and can be wrong. This is not an appraisal, legal advice, or a tenant screening tool.
 
 ## What you will see
 
@@ -132,11 +160,12 @@ monuments.js     hand-built landmark geometry
 kit.js           modeling helpers for monuments.js
 times.js         Times Square screens, ads and tickers
 west.js          the High Line and the rail yard
+records.js       the building card: rent, owner, prices, upkeep
 cars.js          vehicles
 people.js        pedestrians and how they move
 movers.js        shadows and loading shared by cars.js and people.js
 lib/             three.js, earcut, fonts
-data/            everything the page loads (about 80 MB, fetched as you move)
+data/            everything the page loads (about 90 MB, fetched as you move)
 tools/           the scripts that make data/
 ```
 
@@ -159,6 +188,8 @@ cd tools
 ./refresh.sh /path/to/an/empty/work/folder
 ```
 
+The building records age fastest, and refreshing them does not touch the 3D data. Run `python3 facts.py get`, then `python3 facts.py`, with `MANHATTAN_WORK` set to a work folder. It takes about 1.5 GB.
+
 [`tools/README.md`](tools/README.md) covers each step, and how to change the ads, facades, landmarks, logos, people and vehicles.
 
 ## Limits
@@ -174,6 +205,9 @@ cd tools
 | What | Source | Terms |
 | --- | --- | --- |
 | Footprints, heights, tax lots, trees, sidewalks, restaurants, landmarks, terrain, aerial photos | [NYC Open Data](https://opendata.cityofnewyork.us) and City of New York agencies | NYC Open Data terms |
+| Owners, zoning, valuations, sales, deeds, violations, complaints, permits, energy | [NYC Open Data](https://opendata.cityofnewyork.us): PLUTO, Finance, ACRIS, HPD, DOB, 311, Local Law 84 | NYC Open Data terms |
+| Average rent collected, stabilized building list | [NYC Rent Guidelines Board](https://rentguidelinesboard.cityofnewyork.us) and state DHCR | Public reports |
+| Asking rents by neighborhood | [StreetEasy](https://streeteasy.com/blog/data-dashboard/) | Credit required. Ask them before commercial use |
 | Roof shapes | [NYC 3-D Building Model](https://data.cityofnewyork.us/d/tnru-abg2) | NYC Open Data terms |
 | Streets, bridges, building parts, shops, High Line, rail tracks | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) | ODbL |
 | Places | [Overture Maps Foundation](https://overturemaps.org) | CDLA Permissive 2.0 and source terms |

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Manhattan in 3D</title>
 <meta name="claude:search" content="An interactive 3D model of Manhattan built from city records: every building, park, street, tree and storefront. Fly over the island, zoom down to a street and walk or drive along it, search addresses and stores, click buildings for facts, change the time of day. Like a video game version of a city map.">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>
 :root{--ink:#fff;--blk:#121314;--line:#3a3c3f;--dim:#b9bdc1;--grn:#00694a;--org:#ff6a13;--f:"Helvetica Neue",Helvetica,Arial,sans-serif;color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -43,15 +43,23 @@ input[type=range]{width:150px;accent-color:#fff;height:44px}
 #nav{position:fixed;right:16px;bottom:76px;display:grid;z-index:4;gap:1px;background:var(--line)}
 #nav button{width:44px;height:44px;padding:0;font-size:22px;font-weight:400}
 #north svg{display:block;margin:auto}
-#card{position:fixed;right:16px;top:16px;width:min(330px,calc(100vw - 32px));max-height:calc(100vh - 260px);overflow:auto;background:var(--blk);z-index:6;border-top:6px solid var(--org);padding:14px}
+#card{position:fixed;right:16px;top:16px;width:min(350px,calc(100vw - 32px));max-height:calc(100vh - 100px);display:flex;flex-direction:column;background:var(--blk);z-index:6;border-top:6px solid var(--org)}
+body.card #nav{visibility:hidden}
+#chead{position:relative;padding:14px 14px 10px;flex:none}.grip{display:none}
 #card h2{font-size:22px;line-height:1.12;margin:0 36px 2px 0;overflow-wrap:anywhere}
 #cs{margin:0;color:var(--dim)}
 #cx{position:absolute;right:4px;top:2px;width:44px;font-size:22px;font-weight:400}
-#card dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;margin:12px 0}
+#ctabs{display:flex;flex:none;border-bottom:1px solid var(--line);padding:0 4px}
+#ctabs button{flex:1;padding:0 6px;font-size:15px;background:none;color:var(--dim);box-shadow:none}#ctabs button[aria-selected=true]{color:#fff;box-shadow:inset 0 -3px var(--org)}
+#cbody{overflow:auto;padding:2px 14px 14px;flex:1;overscroll-behavior:contain}
+#cf{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;margin:12px 0}
 dt{font-size:13px;color:var(--dim)}dd{margin:0;font-weight:700;overflow-wrap:anywhere}
-#card .row{display:flex;gap:6px}#card .row button{flex:1;background:#2a2c2f;padding:0 8px;font-size:15px}
-#card h3{font-size:15px;margin:16px 0 4px}#card ul{list-style:none;margin:0;padding:0}
-#card li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line);align-items:baseline}#card li small{text-align:right;flex:none;max-width:45%}#card li.on span{color:var(--org)}
+.rows{margin:0}.rows>div{display:grid;grid-template-columns:38% minmax(0,1fr);gap:0 12px;padding:8px 0;border-top:1px solid var(--line)}.rows>div:first-child{border:0}.rows dt{font-size:14px;padding-top:1px}.rows small{display:block;font-weight:400;font-size:13px;line-height:1.35;color:var(--dim)}
+.beds{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;margin:0;background:var(--line);border:1px solid var(--line)}.beds>div{background:var(--blk);padding:7px 8px}.beds dd{font-size:15px;font-variant-numeric:tabular-nums}
+.fine{font-size:13px;line-height:1.4;color:var(--dim);margin:8px 0 4px}.fine a{color:#8fd0ff}
+#card .row{display:flex;gap:6px;padding:10px 14px 14px;flex:none}#card .row button{flex:1;background:#2a2c2f;padding:0 8px;font-size:15px}
+#card h3{font-size:16px;margin:16px 0 6px}#cr>h3:first-child{margin-top:12px}#card ul{list-style:none;margin:0;padding:0}
+#card li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line);align-items:baseline}#card li:first-child{border:0}#card li small{text-align:right;flex:none;max-width:45%}#card li.on span{color:var(--org)}
 #cn{font-size:13px;color:var(--dim);margin:12px 0 0}
 #labels{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:1}
 #labels>*{position:absolute;left:0;top:0;opacity:0;visibility:hidden;white-space:nowrap;transition:opacity .25s;min-height:0}
@@ -68,20 +76,35 @@ body[data-look=lock][data-mode=street] #xh{display:block}
 #keys div{display:contents}#keys span{text-align:right}
 kbd{display:inline-block;min-width:26px;padding:2px 7px;margin-left:3px;text-align:center;font:700 13px/1.4 var(--f);background:#fff;color:#121314}
 body[data-mode=street]:has(#keys:not([hidden])) #nav{display:none}
-#pad{display:none;position:fixed;left:16px;bottom:130px;grid-template-columns:repeat(3,52px);gap:4px;z-index:4;user-select:none;-webkit-user-select:none}
-#pad button{height:52px;padding:0;font-size:20px;background:rgba(18,19,20,.72)}
-#load{position:fixed;inset:0;background:#121314;z-index:20;display:grid;align-content:end;padding:clamp(24px,6vw,80px);transition:opacity .8s}
-#load.out{opacity:0;pointer-events:none}
-#load strong{font-size:clamp(40px,9vw,112px);line-height:.95;letter-spacing:-.03em;display:block;max-width:9em}
-#load p{margin:18px 0 12px;font-size:18px;color:var(--dim);max-width:44em}
-#load i{display:block;height:8px;background:#2f3134}#bar{display:block;height:8px;width:0;background:var(--org);transition:width .3s}
+#stick,#acts,#sb,#morb,#about2{display:none}#more{display:contents}
+#stick{position:fixed;left:max(20px,env(safe-area-inset-left));bottom:140px;width:136px;height:136px;border-radius:50%;background:rgba(18,19,20,.42);box-shadow:inset 0 0 0 2px rgba(255,255,255,.55);z-index:4;touch-action:none}
+#stick i{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px;border-radius:50%;background:#fff;opacity:.92}
+#acts{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:140px;z-index:4;gap:8px;justify-items:end}#acts button{width:60px;height:56px;padding:0;background:rgba(18,19,20,.78);touch-action:none}#up,#down{display:none;font-size:20px}
+.touch button,.touch #stick,.touch #labels,.touch #top{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.touch,.touch #bot,.touch #nav{touch-action:none}.touch #go{touch-action:pan-x}.touch #cbody,.touch #res,.touch dialog{touch-action:pan-y}
+.touch #labels button{pointer-events:none}
+.touch[data-mode=street] #stick{display:block}.touch[data-mode=street] #acts{display:grid}.touch.flying #up,.touch.flying #down{display:block}
+.touch[data-mode=street] #nav{display:none}
 dialog{background:var(--blk);color:#fff;border:0;border-top:6px solid #fff;max-width:620px;width:calc(100vw - 32px);padding:22px;max-height:86vh;overflow:auto}
 dialog::backdrop{background:rgba(0,0,0,.55)}dialog h2{margin:0 0 8px;font-size:26px}dialog p{margin:0 0 12px;max-width:62ch}dialog a{color:#8fd0ff}dialog button{background:#fff;color:#121314}
-@media(pointer:coarse){body[data-mode=street] #pad{display:grid}}
-@media(max-width:760px) and (pointer:coarse){body[data-mode=street] #sign{bottom:auto;top:136px}}
 #sign span{white-space:nowrap}
 @media(min-width:761px) and (max-width:1180px){#sign{bottom:128px}} /* the bar below wraps to two rows here */
-@media(max-width:760px){#hint,#keys{display:none}#sign{bottom:128px}#sign span{font-size:16px;padding:4px 10px 3px}#bot{gap:6px}#nav{bottom:132px}#card{top:auto;bottom:0;right:0;left:0;width:100%;max-height:52vh}#mini{bottom:122px}#time{flex:1}input[type=range]{flex:1;width:60px}h1{font-size:20px}body[data-mode=street] #go{display:none}#bot button{padding:0 11px;font-size:15px}}
+@media(max-width:760px){#hint,#keys{display:none}#sign{bottom:128px}#sign span{font-size:16px;padding:4px 10px 3px}#bot{gap:6px}#nav{bottom:132px}#mini{bottom:122px}#time{flex:1}input[type=range]{flex:1;width:60px}h1{font-size:20px}#bot button{padding:0 11px;font-size:15px}}
+@media(max-width:760px) and (orientation:portrait){#card{top:auto;bottom:0;right:0;left:0;width:100%;height:62vh;padding-bottom:env(safe-area-inset-bottom);transition:transform .15s}#chead{padding-top:20px;touch-action:none}.grip{display:block;position:absolute;left:50%;top:7px;width:40px;height:4px;margin-left:-20px;background:#6a6d70}.card #bot,.card #stick,.card #acts,.card #nav,.card #mini{visibility:hidden}}
+/* phones held either way: only what the thumbs need */
+.compact h1,.compact #hint,.compact #keys{display:none}
+.compact #top{left:max(10px,env(safe-area-inset-left));top:max(10px,env(safe-area-inset-top));width:min(400px,calc(100vw - 20px));border:0;padding:0}.compact #top::before{display:none}
+.compact #bot{left:max(10px,env(safe-area-inset-left));right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));flex-wrap:nowrap;gap:8px}.compact #bot button{padding:0 14px;min-height:48px}.compact #morb{display:block}
+.compact #bot>.g{flex:1}.compact #bot>.g button{flex:1}
+.compact #more{display:none;position:absolute;right:0;bottom:calc(100% + 8px);width:min(340px,calc(100vw - 20px));background:var(--blk);box-shadow:0 6px 24px rgba(0,0,0,.4)}.compact.more #more{display:block}
+.compact #time{height:52px}.compact #time input{flex:1}.compact #more .g{border-top:1px solid var(--line)}.compact #more .g button{flex:1}.compact #about2{display:block}
+.compact #nav{bottom:auto;right:max(10px,env(safe-area-inset-right));top:118px}.compact #zi,.compact #zo{display:none}
+.compact #mini{left:14px;bottom:72px}.compact #say{top:118px;width:max-content;max-width:calc(100vw - 20px);text-align:center}
+.compact[data-mode=street]:not(.find) #top{width:auto}.compact[data-mode=street]:not(.find) #top>*{display:none}.compact[data-mode=street]:not(.find) #sb{display:block;min-height:48px}
+.compact[data-mode=street] #bot{left:auto;bottom:auto;top:max(10px,env(safe-area-inset-top))}.compact[data-mode=street].find #bot{visibility:hidden}.compact[data-mode=street] #more{bottom:auto;top:calc(100% + 8px)}
+.compact[data-mode=street] #sign{bottom:auto;top:calc(max(10px,env(safe-area-inset-top)) + 58px)}.compact[data-mode=street] #mini{display:none}
+.compact #stick{bottom:max(26px,env(safe-area-inset-bottom))}.compact #acts{bottom:max(26px,env(safe-area-inset-bottom))}
+@media(orientation:landscape){.compact #nav{top:10px}.compact #say{top:70px}.compact #card{right:0;top:0;height:100vh;max-height:none;width:min(360px,48vw)}.compact #card .row{padding:6px 14px 8px}.compact #card .row button{min-height:40px}.compact.card[data-mode=street] #sign{left:24vw}.compact.card #acts,.compact.card #bot,.compact.card #nav{visibility:hidden}.compact[data-mode=fly] #bot{left:auto;width:min(400px,60vw)}.compact[data-mode=street] #sign{top:max(14px,env(safe-area-inset-top))}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -90,11 +113,12 @@ dialog::backdrop{background:rgba(0,0,0,.55)}dialog h2{margin:0 0 8px;font-size:2
 <div id="labels"></div><div id="xh"></div>
 <div id="load"><strong>Manhattan, building by building</strong><p id="loadt" role="status">Reading city records</p><i><b id="bar"></b></i></div>
 <div id="top">
+  <button id="sb" type="button">Search</button>
   <h1>Manhattan in 3D <button id="about" type="button">About the data</button></h1>
   <div id="find"><input id="q" type="search" autocomplete="off" placeholder="Address, store, park or building" aria-label="Search Manhattan"><div id="res" hidden></div></div>
   <div id="go"></div>
 </div>
-<aside id="card" hidden aria-live="polite"><button id="cx" type="button" aria-label="Close">×</button><h2 id="ct"></h2><p id="cs"></p><dl id="cf"></dl><div class="row"><button id="cg" type="button">See from the street</button><button id="co" type="button">See from above</button></div><div id="cl"></div><p id="cn"></p></aside>
+<aside id="card" hidden aria-live="polite"><div id="chead"><i class="grip"></i><button id="cx" type="button" aria-label="Close">×</button><h2 id="ct"></h2><p id="cs"></p></div><div id="ctabs" role="tablist"></div><div id="cbody"><div id="cr" role="tabpanel"></div><div id="cw" role="tabpanel"></div><div id="cg0" role="tabpanel"><dl id="cf"></dl><div id="cb"></div><p id="cn"></p></div><div id="cl" role="tabpanel"></div></div><div class="row"><button id="cg" type="button">See from the street</button><button id="co" type="button">See from above</button></div></aside>
 <div id="sign"><span id="s1" hidden></span><span id="s2" hidden></span></div>
 <div id="mini" role="status"></div><div id="say" role="status"></div><div id="tip" hidden></div>
 <div id="nav"><button id="north" type="button" aria-label="Face north"><svg id="needle" width="24" height="24" viewBox="0 0 24 24"><path d="M12 2l4.5 10h-9z" fill="#ff6a13"/><path d="M12 22l4.5-10h-9z" fill="#fff"/></svg></button><button id="zi" type="button" aria-label="Zoom in">+</button><button id="zo" type="button" aria-label="Zoom out">−</button></div>
@@ -102,20 +126,23 @@ dialog::backdrop{background:rgba(0,0,0,.55)}dialog h2{margin:0 0 8px;font-size:2
   <div><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span>Move</div><div><span><kbd>Mouse</kbd></span>Look around</div><div><span><kbd>Shift</kbd></span>Run</div><div><span><kbd>Space</kbd></span>Jump</div>
   <div><span><kbd>Space</kbd><kbd>Space</kbd></span>Start or stop flying</div><div><span><kbd>Space</kbd><kbd>Shift</kbd></span>Fly up or down</div><div><span><kbd>Click</kbd></span>See what you are aiming at</div><div><span><kbd>Click</kbd><kbd>Click</kbd></span>Go down to that street</div><div><span><kbd>E</kbd></span>Hold the view still</div><div><span><kbd>M</kbd></span>Map you can drag</div><div><span><kbd>H</kbd></span>Show or hide this</div>
 </div>
-<div id="pad"><span></span><button type="button" data-d="u" aria-label="Walk forward">▲</button><span></span><button type="button" data-d="l" aria-label="Turn left">◀</button><button type="button" data-d="d" aria-label="Walk back">▼</button><button type="button" data-d="r" aria-label="Turn right">▶</button></div>
+<div id="stick" aria-label="Move"><i></i></div>
+<div id="acts"><button id="up" type="button" aria-label="Fly up">▲</button><button id="down" type="button" aria-label="Fly down">▼</button><button id="flyb" type="button">Fly</button></div>
 <div id="bot">
   <div class="g"><button id="walk" type="button">Walk the streets</button><button id="drive" type="button" aria-pressed="false">Drive</button></div>
-  <label id="time"><output id="clock" for="hour"></output><input id="hour" type="range" min="4" max="23.9" step="0.1" aria-label="Time of day"></label>
-  <div class="g"><button id="lab" type="button" aria-pressed="true">Labels</button><button id="car" type="button" aria-pressed="true">Traffic</button></div>
+  <button id="morb" type="button" aria-expanded="false" aria-controls="more">More</button>
+  <div id="more"><label id="time"><output id="clock" for="hour"></output><input id="hour" type="range" min="4" max="23.9" step="0.1" aria-label="Time of day"></label>
+  <div class="g"><button id="lab" type="button" aria-pressed="true">Labels</button><button id="car" type="button" aria-pressed="true">Traffic</button><button id="about2" type="button">About</button></div></div>
   <span id="hint"></span>
 </div>
 <dialog id="info">
   <h2>What is real here</h2>
   <p><b>Measured.</b> Building positions, heights and roof shapes, streets, sidewalks, parks, shoreline, terrain, bridges, subway entrances, hydrants and trees come from public survey records, the city tree census and a one-meter tree canopy map. Rooftops use 2024 aerial photos.</p>
   <p><b>Listed.</b> Storefront names come from OpenStreetMap, city restaurant inspections and Overture Maps, downloaded in December 2026. Shops open and close every week, so expect some to be wrong, missing or on the neighboring door.</p>
+  <p><b>Rents, owners and prices.</b> Tap a building for its record. Owners, valuations, tax and zoning come from the city's property files; sales from recorded deeds and the finance department's sales lists; violations, complaints, bedbug filings, permits and facade checks from the agencies that keep them, all downloaded in December 2026. Records lag real life and can be wrong. The average rent in a building is our own estimate: learned from about 4,000 rental buildings whose income the city has published, matched to the Rent Guidelines Board's 2024 averages, and within 22% of the published figure for 8 in 10 buildings we held back to test it. Asking rents are neighborhood medians from StreetEasy. People who own a one to three family home are not named. This is not an appraisal, legal advice or a tenant screening report.</p>
   <p><b>Built by hand.</b> 33 landmarks have their own modeled parts, among them the Vessel, the Chrysler crown, the Statue of Liberty, Grand Central, the Flatiron, the Guggenheim and the Oculus. Another 26, such as the Seagram Building and One Vanderbilt, keep the city's massing with their own window pattern, materials and lighting. Main dimensions follow the survey or published figures. Statues and small ornament are simplified, and night floodlighting is approximate. The High Line's deck, paths, planting beds and columns and the Hudson Yards rail tracks follow OpenStreetMap; the plants and the parked trains are made up.</p>
   <p><b>Drawn.</b> All other facades are generated from each building's recorded material, age, use and floor count, using photographed brick, stone and concrete. They are not photographs of the building itself: window layout, cornices, stoops, fire escapes, doors and the rooms behind the glass are typical for the type, not copied. About 250 chains carry their own logo; other sign colors, awnings and marquees are illustrative. The people and vehicles are 3D scans and models placed at random, not real people or live traffic. The Times Square screens hang on the real walls, but the ads and brands on them are invented.</p>
-  <p>Sources: <a href="https://data.cityofnewyork.us/d/5zhs-2jue">NYC building footprints</a>, <a href="https://data.cityofnewyork.us/d/tnru-abg2">NYC 3-D Building Model</a>, <a href="https://data.cityofnewyork.us/d/64uk-42ks">PLUTO</a>, Landmarks Preservation Commission, NYC Parks, NYC DOT, NYC DOHMH, NYC orthoimagery, MTA, Meta and World Resources Institute (canopy height), <a href="https://overturemaps.org">Overture Maps Foundation</a>, and © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL). Wall textures: <a href="https://polyhaven.com">Poly Haven</a> (CC0). People: <a href="https://github.com/microsoft/Microsoft-Rocketbox">Microsoft Rocketbox</a> avatars (<a href="data/people/LICENSE.txt">MIT license</a>). Vehicles: <a href="https://app.gazebosim.org/openrobotics/fuel/models">Open Robotics</a> (CC0). Shop logos: <a href="https://commons.wikimedia.org">Wikimedia Commons</a> and <a href="https://simpleicons.org">Simple Icons</a>; full list with authors and licenses <a href="data/logos-credits.txt">here</a>; they are trademarks of their owners, shown only on the real stores they belong to, and none of these companies is involved in this project. Ad photos: <a href="https://picsum.photos">Lorem Picsum</a> and Unsplash photographers.</p>
+  <p>Sources: <a href="https://data.cityofnewyork.us/d/5zhs-2jue">NYC building footprints</a>, <a href="https://data.cityofnewyork.us/d/tnru-abg2">NYC 3-D Building Model</a>, <a href="https://data.cityofnewyork.us/d/64uk-42ks">PLUTO</a>, Landmarks Preservation Commission, NYC Parks, NYC DOT, NYC DOHMH, NYC orthoimagery, <a href="https://data.cityofnewyork.us/d/8h5j-fqxa">ACRIS</a>, <a href="https://data.cityofnewyork.us/d/w2pb-icbu">NYC Finance</a>, <a href="https://data.cityofnewyork.us/d/wvxf-dwi5">HPD</a>, NYC DOB, 311, <a href="https://rentguidelinesboard.cityofnewyork.us">Rent Guidelines Board</a> and state DHCR (stabilized buildings), <a href="https://streeteasy.com/blog/data-dashboard/">StreetEasy</a> (asking rents), MTA, Meta and World Resources Institute (canopy height), <a href="https://overturemaps.org">Overture Maps Foundation</a>, and © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL). Wall textures: <a href="https://polyhaven.com">Poly Haven</a> (CC0). People: <a href="https://github.com/microsoft/Microsoft-Rocketbox">Microsoft Rocketbox</a> avatars (<a href="data/people/LICENSE.txt">MIT license</a>). Vehicles: <a href="https://app.gazebosim.org/openrobotics/fuel/models">Open Robotics</a> (CC0). Shop logos: <a href="https://commons.wikimedia.org">Wikimedia Commons</a> and <a href="https://simpleicons.org">Simple Icons</a>; full list with authors and licenses <a href="data/logos-credits.txt">here</a>; they are trademarks of their owners, shown only on the real stores they belong to, and none of these companies is involved in this project. Ad photos: <a href="https://picsum.photos">Lorem Picsum</a> and Unsplash photographers.</p>
   <button id="infox" type="button">Back to the city</button>
 </dialog>
 <script type="module" src="app.js"></script>

@@ -22,6 +22,7 @@ pip install numpy scipy shapely pyproj requests duckdb osmium rasterio pillow
 | `walls.py` | Poly Haven (CC0) | brick, stone and concrete textures in `data/walls` |
 | `ghosts.py` | building footprints | stops drawing shops whose building no longer exists |
 | `west.py` | OpenStreetMap | the High Line deck, paths, beds and columns, and the rail yard tracks (`west.json`) |
+| `facts.py` | NYC Finance, ACRIS, HPD, DOB, 311, DHCR, StreetEasy | the building records (`f/`, `facts.json`): owner, sales, rent, upkeep. Needs `pdftotext`. Run `facts.py get` first |
 
 `bld.py` has a short list of hand fixes (`FIXH`, the Vessel) for wrong heights in the city file.
 
