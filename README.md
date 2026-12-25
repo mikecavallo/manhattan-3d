@@ -49,11 +49,11 @@ It plays like Minecraft. The mouse is your head, WASD is your feet. No button to
 | `H` | Show or hide the controls |
 | `Esc` | Let go of the mouse, close a card, or go back up |
 
-![Aiming at the Flatiron Building opens a card with its height, floors, year and architect](docs/controls.jpg)
+![Aiming at the Flatiron Building opens a card with its owner, valuation and tax](docs/controls.jpg)
 
 ### On a phone
 
-![Walking down West 14th Street on a phone, with the stick at the lower left](docs/phone.jpg)
+![Walking up Fifth Avenue on a phone, with the stick at the lower left](docs/phone.jpg)
 
 | Input | What it does |
 | --- | --- |
