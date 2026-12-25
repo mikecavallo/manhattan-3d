@@ -60,7 +60,7 @@ export function makeWindows({ tiles, height, askTops, labels, parks }) {
   }
   function sun(p, n) {
     return DAYS.map(([name, doy, dst]) => { const on = []; for (let h = 5; h < 21; h += 1 / 6) { const d = sunAt(doy, h + 1 / 12, dst); if (d[2] < .017 || d[0] * n[0] + d[1] * n[1] < .06) continue; const L = Math.hypot(d[0], d[1]); if (clear(p, n, [d[0] / L, d[1] / L, d[2] / L], R0)) on.push(h); }
-      const runs = []; for (const h of on) { const r = runs[runs.length - 1]; if (r && h - r[1] < .02) r[1] = h + 1 / 6; else runs.push([h, h + 1 / 6]); } return { name, min: on.length * 10, runs: runs.filter(r => r[1] - r[0] > .3 || runs.length < 2).slice(0, 3).map(r => clockT(r[0]) + ' to ' + clockT(r[1])) }; });
+      const runs = []; for (const h of on) { const r = runs[runs.length - 1]; if (r && h - r[1] < .02) r[1] = h + 1 / 6; else runs.push([h, h + 1 / 6]); } return { name, min: on.length * 10, num: runs, runs: runs.filter(r => r[1] - r[0] > .3 || runs.length < 2).slice(0, 3).map(r => clockT(r[0]) + ' to ' + clockT(r[1])) }; });
   }
   return { stops, look, sun, top, region, load: (x, y) => Promise.all([loadMap(), askTops(x, y, R0)]), DAYS };
 }

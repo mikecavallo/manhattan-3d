@@ -13,6 +13,8 @@ import { makePost } from './post.js';
 import { makeStreet } from './street.js';
 import { makeWindows, facing, hoursT } from './window.js';
 import { makeLayers } from './layers.js';
+import { makeWeather } from './weather.js';
+import { makeReport } from './report.js';
 
 const $ = id => document.getElementById(id), TS = 512, N = 65;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
@@ -40,7 +42,7 @@ function size() { document.body.classList.toggle('touch', touch); document.body.
 addEventListener('resize', () => { size(); frameView(); }); size();
 
 /* ---------- time of day ---------- */
-let hour = 16.2, envT = 0;
+let hour = 16.2, envT = 0, wx = null;
 const cA = new THREE.Color(), cB = new THREE.Color();
 const mixc = (o, a, b, t) => o.copy(cA.set(a)).lerp(cB.set(b), clamp(t, 0, 1));
 // fog is mixed in after tone mapping, so give it the color the sky ends up with at the horizon
@@ -51,7 +53,7 @@ function aces(c, e) {
 }
 function setHour(h) {
   hour = h;
-  const lat = 40.76 * Math.PI / 180, dec = 17 * Math.PI / 180, H = (h - 13) * Math.PI / 12;   // daylight time, late spring
+  const cold = U.season.value > 2.5, cl = U.cloud.value, lat = 40.76 * Math.PI / 180, dec = (cold ? -23 : U.season.value > 1.5 ? -7 : 17) * Math.PI / 180, H = (h - (cold ? 12 : 13)) * Math.PI / 12;   // early May or August, mid-October, late December
   const alt = Math.asin(Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(H));
   const az = Math.atan2(-Math.cos(dec) * Math.sin(H), Math.sin(dec) * Math.cos(lat) - Math.cos(dec) * Math.sin(lat) * Math.cos(H));
   const d = U.sunDir.value.set(Math.sin(az) * Math.cos(alt), Math.sin(alt), -Math.cos(az) * Math.cos(alt));
@@ -60,10 +62,11 @@ function setHour(h) {
   mixc(U.zenith.value, 0x050a18, 0x2a65ae, day).lerp(cB.set(0x4a5f92), gold * .4);
   mixc(U.horizon.value, 0x141c30, 0xb4cbdc, day).lerp(cB.set(0xe8a878), gold * .55 * (1 - night) * (1 - night));
   mixc(U.sunCol.value, 0xff8a45, 0xfff2df, s * 2.4).multiplyScalar(day);
+  if (cl) { const z = U.zenith.value, o = U.horizon.value, g = (z.r * .3 + z.g * .6 + z.b * .1) * .35 + (o.r * .3 + o.g * .6 + o.b * .1) * .65; z.lerp(cA.setRGB(g * .74 + night * .012, g * .77 + night * .008, g * .82 + night * .006), cl); o.lerp(cA.setRGB(g * .97 + night * .022, g + night * .015, g * 1.04 + night * .010), cl); U.sunCol.value.multiplyScalar(1 - .97 * cl); }
   const lit = s > -.03;
-  sun.color.copy(mixc(cA.clone(), 0xff9350, 0xfff0dc, s * 2.4)); sun.intensity = lit ? 3.5 * clamp((s + .03) / .16, 0, 1) : .22;
+  sun.color.copy(mixc(cA.clone(), 0xff9350, 0xfff0dc, s * 2.4)); sun.intensity = (lit ? 3.5 * clamp((s + .03) / .16, 0, 1) : .22) * (1 - .93 * cl);
   if (!lit) { sun.color.set(0x8aa2d8); d.set(.4, .75, .5).normalize(); }
-  hemi.color.copy(U.zenith.value).lerp(U.horizon.value, .7); { const l = hemi.color.r * .25 + hemi.color.g * .65 + hemi.color.b * .1; hemi.color.lerp(cA.setRGB(l * 1.04, l, l * .95), .72 * day); } hemi.groundColor.set(0x6d675e).multiplyScalar(.3 + .7 * day); hemi.intensity = lerp(.55, 2.35, day);
+  hemi.color.copy(U.zenith.value).lerp(U.horizon.value, .7); { const l = hemi.color.r * .25 + hemi.color.g * .65 + hemi.color.b * .1; hemi.color.lerp(cA.setRGB(l * 1.04, l, l * .95), .72 * day); } hemi.groundColor.set(0x6d675e).multiplyScalar(.3 + .7 * day); hemi.intensity = lerp(.55, 2.35 + cl * .25, day);
   renderer.toneMappingExposure = lerp(1.05, .82, day) * (rig && rig.mode === 'street' ? 1.28 : 1); scene.fog.color.copy(U.horizon.value); post || aces(scene.fog.color, renderer.toneMappingExposure);
   clearTimeout(envT); envT = setTimeout(() => { const o = envRT; envRT = pmrem.fromScene(envScene, 0, .1, 10); scene.environment = envRT.texture; scene.environmentIntensity = lerp(.5, .42, 1 - U.night.value); o && o.dispose(); }, envRT ? 90 : 0);
   shadowDirty = true;
@@ -632,6 +635,11 @@ $('cx').onclick = closeCard;
 $('cg').onclick = () => { if (!sel) return; const s = sel, q = nearestStreets(s.x, s.y)[0]; if (!q) return; const back = Math.max(6, Math.min(40, s.h * .5)), a = q[2], sg = Math.random() < .5 ? 1 : -1, x = q[3] + Math.cos(a) * back * sg, y = q[4] + Math.sin(a) * back * sg; if (rig.mode === 'street') toMap(true); enterStreet(x, y, Math.atan2(s.x - x, s.y - y)); };
 $('co').onclick = () => { if (sel) goTo(sel.x, sel.y, { dist: Math.max(180, sel.h * 2.4), pitch: .45 }); };
 
+/* ---------- season and weather ---------- */
+wx = makeWeather({ scene, post, touch, calm, relight: () => setHour(hour) });
+const wxShow = () => { $('season').value = wx.S.season; $('sky').value = wx.S.sky; }; $('season').onchange = e => wx.set(e.target.value); $('sky').onchange = e => { wx.set(e.target.value === 'snow' ? 'winter' : null, e.target.value); wxShow(); }; wxShow();
+$('now').onclick = async () => { const n = await wx.now(); wxShow(); $('hour').min = Math.min(4, Math.floor(n.hour)); setHour(n.hour); $('hour').value = n.hour; say(n.text || n.temp !== null ? `Central Park right now: ${[n.temp === null ? '' : n.temp + '°F', n.text.toLowerCase()].filter(Boolean).join(', ')}` : 'New York time set. The weather service did not answer.'); };
+
 /* ---------- layers, shortlist, links ---------- */
 const lay = makeLayers({ tiles, U, index: () => index, goTo, show, rig, say: m => say(m), life, link: copyLink, picture });
 function folioButton(t, b) { lay.get().then(() => { if (!sel || sel.t !== t || sel.b !== b) return; const o = lay.ownerOf(t, b); if (!o || o[1] < 2) return; const e = document.createElement('button'); e.type = 'button'; e.className = 'fol'; e.textContent = `Show all ${o[1]} buildings under this owner`; e.onclick = () => { closeCard(); lay.setOwner(o[0]); }; const d = $('cw').querySelector('.rows'); d && d.after(e); }).catch(() => {}); }
@@ -640,7 +648,7 @@ const n1 = v => +v.toFixed(1), n3 = v => +v.toFixed(3);
 function viewLink() { // everything needed to stand in the same spot again
   const P = []; if (win && win.S[win.i]) { const s = win.S[win.i]; P.push('window=' + [win.t.k, win.r[0], win.f, n1(s[0]), n1(s[1]), n3(s[2]), n3(s[3])].join('.').replace(/(\.\d*?)0+(?=\.|$)/g, '$1')); P[0] = 'window=' + [win.t.k, win.r[0], win.f, n1(s[0]), n1(s[1]), n3(s[2]), n3(s[3])].join('~'); }
   else P.push(rig.mode === 'street' ? 'at=' + ['s', n1(rig.sx), n1(rig.sy), n1(rig.eye - height(rig.sx, rig.sy)), n3(rig.yaw % 6.28319), n3(rig.spitch)].join('~') : 'at=' + ['m', Math.round(rig.x), Math.round(rig.y), Math.round(rig.dist), n3(rig.yaw % 6.28319), n3(rig.pitch)].join('~'));
-  P.push('hour=' + n1(hour)); if (sel && sel.t.b[sel.b][0]) P.push('b=' + sel.t.k + '.' + sel.t.b[sel.b][0]); if (lay.state) P.push(lay.state); return P.join('&');
+  P.push('hour=' + n1(hour)); if (wx.S.season !== 'summer' || wx.S.sky !== 'clear') P.push('wx=' + wx.S.season + '-' + wx.S.sky); if (sel && sel.t.b[sel.b][0]) P.push('b=' + sel.t.k + '.' + sel.t.b[sel.b][0]); if (lay.state) P.push(lay.state); return P.join('&');
 }
 function copyLink(h, get) { const u = location.href.split('#')[0].replace(/[?&]embed=?1?/, '') + '#' + (h || viewLink()); if (get) return u; const ok = () => say('Link copied. It opens this exact view.'); if (touch && navigator.share) return navigator.share({ title: 'Manhattan in 3D', url: u }).catch(() => {}); (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(ok, () => { freeMouse(); prompt('Copy this link', u); }); }
 function picture() { // the frame on screen, without the buttons, with the credit the map data asks for
@@ -649,7 +657,7 @@ function picture() { // the frame on screen, without the buttons, with the credi
 }
 if (/[?&]embed/.test(location.search)) { document.body.classList.add('embed'); const a = $('full'); a.hidden = false; a.onclick = () => { a.href = copyLink(null, true); }; }
 const byBin = (k, bin) => { const t = tiles.get(k), i = t && t.b ? t.b.findIndex(b => b[0] === +bin) : -1; return i < 0 ? null : [t, i]; };
-let goal = null; function readLink() { const h = Object.fromEntries(new URLSearchParams(location.hash.slice(1))); goal = Object.keys(h).length ? h : null; if (goal && goal.hour) { setHour(clamp(+goal.hour || 14, 4, 23.9)); $('hour').value = hour; } if (goal && goal.at) { const [m, x, y] = goal.at.split('~'); if (isFinite(x) && isFinite(y) && m === 'm') { const [, , , d, a, p] = goal.at.split('~').map(Number); rig.x = +x; rig.y = +y; rig.dist = clamp(d || 900, 30, 21000); rig.yaw = a || 0; rig.pitch = clamp(p || .5, .1, 1.5); rig.tw = null; } } }
+let goal = null; function readLink() { const h = Object.fromEntries(new URLSearchParams(location.hash.slice(1))); goal = Object.keys(h).length ? h : null; if (goal && goal.hour) { setHour(clamp(+goal.hour || 14, 4, 23.9)); $('hour').value = hour; } if (goal && goal.wx) { wx.set(...goal.wx.split('-')); wxShow(); } if (goal && goal.at) { const [m, x, y] = goal.at.split('~'); if (isFinite(x) && isFinite(y) && m === 'm') { const [, , , d, a, p] = goal.at.split('~').map(Number); rig.x = +x; rig.y = +y; rig.dist = clamp(d || 900, 30, 21000); rig.yaw = a || 0; rig.pitch = clamp(p || .5, .1, 1.5); rig.tw = null; } } }
 function toGoal() { // once the city is in
   const g = goal; goal = null; if (!g) return; const at = g.at && g.at.split('~');
   if (g.window) { const [k, bin, f, x, y, nx, ny] = g.window.split('~'), w = byBin(k, bin); if (w) openWindow(w[0], w[1], { f: +f || 1, p: [+x, +y, 0], n: [+nx, +ny] }); }
@@ -691,8 +699,18 @@ let repT = 0; function report() {
     w.rep = { v, u }; $('wout').innerHTML = `<dl class="beds sun">${u.map(d => `<div><dt>Sun, ${d.name}</dt><dd>${hoursT(d.min)}</dd></div>`).join('')}</dl><dl class="rows"><div><dt>Outlook</dt><dd>${open}<small>${v.near < 400 ? 'Nearest building straight ahead at this height: ' + Math.round(v.near * 3.281 / 5) * 5 + ' ft.' : 'Nothing this tall straight ahead.'} You can see about ${mi}.</small></dd></div><div><dt>In view</dt><dd>${sees.length ? esc(sees.join(', ').replace(/^./, c => c.toUpperCase())) : 'Neighboring buildings'}</dd></div><div><dt>Direct sun</dt><dd class="sm">${u.map(d => `${d.name}: ${d.runs.length ? d.runs.join(', ') : 'none'}`).join('<br>')}</dd></div></dl><p class="fine">Measured in this model from surveyed building heights. Trees, awnings and window size are left out, and floor heights are averages.</p>`;
   }, 120);
 }
-function stopWin(keep) { if (!win) return; win = null; stopWin.at = null; $('win').hidden = true; document.body.classList.remove('win'); hint(); }
+function stopWin() { if (!win) return; stopDay(); win = null; stopWin.at = null; $('win').hidden = true; document.body.classList.remove('win'); hint(); }
 $('wf').oninput = e => { if (win) { win.f = +e.target.value; stand(false); } }; $('wl').onclick = () => { if (win && win.S.length) { win.i = (win.i + win.S.length - 1) % win.S.length; const w = win; stand(true); } }; $('wr').onclick = () => { if (win && win.S.length) { win.i = (win.i + 1) % win.S.length; stand(true); } };
+function reportShots(w) { // the view now on screen, and the building from above
+  const grab = (a, W) => { const H = W / a | 0, c = document.createElement('canvas'), k = Math.min(cv.width / a, cv.height), sw = k * a; c.width = W; c.height = H; c.getContext('2d').drawImage(cv, (cv.width - sw) / 2, (cv.height - k) / 2, sw, k, 0, 0, W, H); return c.toDataURL('image/jpeg', .9); };
+  draw(); const a = grab(1.9, 1500), r = w.r, X = w.t.x0 + r[16], Y = w.t.y0 + r[17], h = r[7] / 10, D = Math.max(230, h * 1.7), s = w.S[w.i], az = Math.atan2(s[2], s[3]) + .35, g = height(X, Y), [n, f] = [cam.near, cam.far];
+  cam.near = 15; cam.far = 45000; cam.updateProjectionMatrix(); cam.position.set(X + Math.sin(az) * D * .8, g + h * .6 + D * .62, -(Y + Math.cos(az) * D * .8)); cam.lookAt(X, g + h * .45, -Y); cam.updateMatrixWorld(); U.sel.value = w.b; U.selTile.value = w.t.id; const v = rain => { for (const m of wx.drops) m.visible = rain && m.userData.on; }; v(false); draw(); const b = grab(1.5, 900); v(true);
+  U.sel.value = -1; cam.near = n; cam.far = f; cam.updateProjectionMatrix(); place(); return [a, b];
+}
+const rep = makeReport({ tiles, index: () => index, subway: () => subway, parks: () => parkL, shot: reportShots, link: () => copyLink(null, true), facing, hoursT, say: m => say(m) });
+$('wrep').onclick = () => { const w = win; if (w && w.rep && w.S[w.i]) { stopDay(); rep.open(w, w.rep.v, w.rep.u, w.S[w.i]); } }; $('wshare').onclick = () => win && copyLink();
+let dayT = 0; const stopDay = () => { if (dayT) { cancelAnimationFrame(dayT); dayT = 0; $('wday').textContent = 'Play the day'; } };
+$('wday').onclick = () => { if (dayT) return stopDay(); const t0 = performance.now(), run = () => { const k = (performance.now() - t0) / 16000; if (k > 1 || !win) return stopDay(); setHour(5 + 16 * k); $('hour').value = hour; dayT = requestAnimationFrame(run); }; $('wday').textContent = 'Stop'; dayT = requestAnimationFrame(run); };
 $('wx').onclick = () => { const w = win; stopWin(); if (w) { goTo(w.t.x0 + w.r[16], w.t.y0 + w.r[17], { dist: Math.max(180, w.r[7] / 10 * 2.2), pitch: .42 }); show(w.t, w.b); } };
 $('cv').onclick = () => { if (sel) openWindow(sel.t, sel.b, sel.at); };
 
@@ -777,16 +795,16 @@ const dbg = { pause: false };
 const crowd = makeCrowd(scene, movers, touch, height, isSolid, west); let tsq = null;
 let last = performance.now(), fr = 0, frT = last, k250 = 0;
 function frame(now) {
-  requestAnimationFrame(frame); const real = Math.min(.4, (now - last) / 1000), dt = Math.min(.06, real); last = now; if (document.hidden) return;
+  requestAnimationFrame(frame); const real = Math.min(.4, (now - last) / 1000), dt = Math.min(.06, real); last = now; if (document.hidden || dbg.stop) return;
   if (!opened) { fr = 0; frT = now; if (now < coverT) return; coverT = Infinity; setTimeout(() => { coverT = performance.now() + 1200; }); } // the loading screen covers the city: draw rarely, so the time goes to loading
   if (++fr && now - frT > 2500 && !dbg.lock) { const f = fr * 1000 / (now - frT); fr = 0; frT = now; const mx = Math.min(devicePixelRatio || 1, touch ? 1.5 : 1.75); if (f < 26 && dpr > .7) { dpr = Math.max(.7, dpr * .82); size(); } else if (f > 55 && dpr < mx) { dpr = Math.min(mx, dpr * 1.12); size(); } } // before drawing: a resize clears the picture
   U.time.value = calm ? 0 : now / 1000; move(dt, real); place();
   if (rig.mode === 'fly') { const n = clamp(rig.dist * .03, .5, 40); if (Math.abs(n / cam.near - 1) > .15) { cam.near = n; cam.far = 45000; cam.updateProjectionMatrix(); } }
   const agl = cam.position.y - height(cam.position.x, -cam.position.z), st = rig.mode === 'street';
   if (st) { let n = agl > 6 ? .6 : .2; if (agl > 60) { let top = 0; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const t = tileAt(cam.position.x + i * TS, -cam.position.z + j * TS); if (t) top = Math.max(top, t.top || 0); } n = clamp((cam.position.y - top) * .25, .6, 40); } if (Math.abs(n / cam.near - 1) > .15) { cam.near = n; cam.far = 45000; cam.updateProjectionMatrix(); } }
-  scene.fog.density = st && agl < 500 ? lerp(.00022, .00012, agl / 500) : lerp(.00013, .000035, clamp(cam.position.y / 5000, 0, 1));
+  scene.fog.density = st && agl < 500 ? lerp(.00022, .00012, agl / 500) : lerp(.00013, .000035, clamp(cam.position.y / 5000, 0, 1)); scene.fog.density *= wx.S.fog; wx.step(cam, cv.height);
   if (win && stopWin.at && Math.hypot(rig.sx - stopWin.at[0], rig.sy - stopWin.at[1], rig.eye - stopWin.at[2]) > 2.5) stopWin(); // walked off
-  if (now - k250 > 220) { k250 = now; stream(); hud(); tip(); if (west.step(cam.position.x, -cam.position.z, WT.every(k => tiles.has(k)))) shadowDirty = true; toDeck(); }
+  if (now - k250 > 220) { k250 = now; stream(); hud(); tip(); lay.fresh(); if (west.step(cam.position.x, -cam.position.z, WT.every(k => tiles.has(k)))) shadowDirty = true; toDeck(); }
   const low = around(), rr = clamp(agl * 1.5, 42, 130), day = low && agl < 130 && U.night.value < .6; movers.begin(); movers.reach = day ? rr * 1.35 : 0; carsStep(dt, cam.position.x, -cam.position.z, low); crowd.step(dt, cam, traffic && low && agl < 120, nearStores, st && agl < 4, calm); movers.end();
   if (!dbg.pause) { dirOf(rig.yaw, 0, tmp); movers.render(cam, day, cam.position.x + tmp.x * rr * .6, cam.position.y - agl, cam.position.z + tmp.z * rr * .6, rr); }
   if (tsq) tsq.update(cam.position.x, cam.position.z); shadows();
@@ -808,5 +826,5 @@ async function start() {
   let br, big;[streets, roads, subway, labels, br, big] = await Promise.all(['streets.json', 'roads.json', 'subway.json', 'labels.json', 'bridges.json', 'big.json'].map(J)); indexStreets(); buildLabels();
   const w = setInterval(() => { if (blocksDone >= blocksAll) { clearInterval(w); buildBridges(br, big); shadowDirty = true; toGoal(); if (!touch) legend(true); } }, 200);
 }
-window.__m = { lay, viewLink, openWindow, views, get win() { return win; }, post, life, west, dbg, rig, hit, storeHit, tiles, cam, enterStreet, goTo, setHour, renderer, startCruise, show, crowd, get tsq() { return tsq; }, CAR, fleet, movers, U, get look() { return look; }, setMap, above, floorAt, roofAt, get done() { return blocksDone >= blocksAll; }, street, height };
+window.__m = { wx, lay, viewLink, openWindow, views, get win() { return win; }, post, life, west, dbg, rig, hit, storeHit, tiles, cam, enterStreet, goTo, setHour, renderer, startCruise, show, crowd, get tsq() { return tsq; }, CAR, fleet, movers, U, get look() { return look; }, setMap, above, floorAt, roofAt, get done() { return blocksDone >= blocksAll; }, street, height };
 start().catch(e => { console.error(e); fail(location.protocol === 'file:' ? 'Open this through a web server. Browsers block the data files when the page is opened straight from disk.' : 'The map data did not load (' + e.message + '). Reload to try again.'); });

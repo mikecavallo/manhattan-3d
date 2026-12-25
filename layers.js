@@ -47,14 +47,14 @@ export function makeLayers({ tiles, U, index, goTo, show, rig, say, life, link, 
     $('pcount').textContent = folio ? `${num(rows.length)} buildings${homes > 1 ? ', ' + num(homes) + ' homes' : ''}` : `${num(rows.length)} buildings match` + (all ? '' : `, ${num(near.length)} near here`);
     $('plist').innerHTML = near.slice(0, 40).map((r, n) => { const b = r[1].b[r[2]]; return `<li><button type="button" data-n="${n}"><b>${esc(nameOf(r[1], r[2]))}</b><small>${folio ? esc([b[1] ? b[2] : '', b[6] > 1 ? b[6] + ' homes' : ''].filter(Boolean).join(', ')) : esc(cur.f(r[0]))}</small></button></li>`; }).join('') + (near.length > 40 ? `<li class="fine">and ${num(near.length - 40)} more. Download the list to see them all.</li>` : '');
   }
-  const refresh = () => { paint(); list(); };
+  const refresh = () => { paint(); list(); }, fresh = () => { if ((cur || folio) && D && T().some(t => !t.layd)) { clearTimeout(fresh.t); fresh.t = setTimeout(refresh, 120); } }; // blocks that arrive later get their colors too
   function sliders() { const L = cur; $('plo').value = lo * 1000; $('phi').value = hi * 1000; $('pbar').style.background = `linear-gradient(90deg,${L.R.join(',')})`; $('prange').textContent = `${lo <= 0 ? 'Up' : L.f(snap(L, lo))} to ${L.f(snap(L, hi))}${hi >= 1 && L.id !== 'nrg' && L.id !== 'year' ? ' or more' : ''}`; if (lo <= 0) $('prange').textContent = hi >= 1 ? `${L.f(snap(L, 0))} to ${L.f(snap(L, 1))}${L.id !== 'nrg' && L.id !== 'year' ? ' or more' : ''}` : `Up to ${L.f(snap(L, hi))}`; }
   async function setLayer(id, r) {
-    folio = 0; cur = LAY.find(l => l.id === id) || LAY[0]; lo = r ? r[0] : 0; hi = r ? r[1] : 1; open('layers'); $('pcount').textContent = 'Loading'; try { await get(); } catch { $('pcount').textContent = 'The layer did not load. Check your connection and try again.'; return; } if (cur.id === 'shed') { life.load(); for (let k = 0; k < 60 && !life.sheds(); k++) await new Promise(f => setTimeout(f, 100)); }
+    folio = 0; for (const t of T()) t.layd = 0; cur = LAY.find(l => l.id === id) || LAY[0]; lo = r ? r[0] : 0; hi = r ? r[1] : 1; open('layers'); $('pcount').textContent = 'Loading'; try { await get(); } catch { $('pcount').textContent = 'The layer did not load. Check your connection and try again.'; return; } if (cur.id === 'shed') { life.load(); for (let k = 0; k < 60 && !life.sheds(); k++) await new Promise(f => setTimeout(f, 100)); }
     sliders(); refresh();
   }
   async function setOwner(id) { await get(); folio = id; cur = null; open('owner'); $('phead').textContent = D.own[id - 1]; refresh(); const X = rows.map(r => r[1].x0 + r[1].b[r[2]][16]), Y = rows.map(r => r[1].y0 + r[1].b[r[2]][17]); X.sort((a, b) => a - b); Y.sort((a, b) => a - b); const q = (A, p) => A[Math.min(A.length - 1, A.length * p | 0)], w = Math.max(q(X, .95) - q(X, .05), q(Y, .95) - q(Y, .05)); if (rows.length) goTo((q(X, .05) + q(X, .95)) / 2, (q(Y, .05) + q(Y, .95)) / 2, { dist: clamp(w * 1.25, 420, 21000), pitch: w > 5000 ? 1.0 : .7 }); }
-  function off() { folio = 0; cur = null; U.lay.value = 0; close(); }
+  function off() { folio = 0; cur = null; U.lay.value = 0; for (const t of T()) t.layd = 0; close(); }
 
   /* ---- the panel ---- */
   let tab = '';
@@ -99,7 +99,7 @@ export function makeLayers({ tiles, U, index, goTo, show, rig, say, life, link, 
   }
   $('tl').onclick = () => tab === 'layers' ? close() : cur ? (open('layers'), sliders(), list()) : setLayer('rent'); $('ts').onclick = () => tab === 'list' ? close() : open('list'); $('tk').onclick = () => tab === 'share' ? close() : open('share'); $('px').onclick = () => tab === 'list' || tab === 'share' ? close() : off(); $('compx').onclick = () => $('comp').close(); $('compp').onclick = () => print(); keep();
   return {
-    has, toggle, setLayer, setOwner, off, get, get on() { return !!(cur || folio); }, get state() { return cur ? `layer=${cur.id}${lo > 0 || hi < 1 ? '.' + Math.round(lo * 1000) + '.' + Math.round(hi * 1000) : ''}` : folio ? 'owner=' + folio : ''; },
+    fresh, has, toggle, setLayer, setOwner, off, get, get on() { return !!(cur || folio); }, get state() { return cur ? `layer=${cur.id}${lo > 0 || hi < 1 ? '.' + Math.round(lo * 1000) + '.' + Math.round(hi * 1000) : ''}` : folio ? 'owner=' + folio : ''; },
     addList(L) { for (const s of L) if (!S.some(q => q[0] === s[0] && q[1] === s[1]) && S.length < 12) S.push(s); keep(); open('list'); const w = L.map(where).filter(Boolean); if (w.length) { const X = w.map(([t, i]) => t.x0 + t.b[i][16]), Y = w.map(([t, i]) => t.y0 + t.b[i][17]), m = A => (Math.min(...A) + Math.max(...A)) / 2; goTo(m(X), m(Y), { dist: clamp(Math.hypot(Math.max(...X) - Math.min(...X), Math.max(...Y) - Math.min(...Y)) * 1.5, 420, 20000), pitch: .7 }); } },
     ownerOf(t, i) { const c = D && D.t[t.k], o = c && c.ow[i]; if (!o) return null; let n = 0; for (const k in D.t) for (const v of D.t[k].ow) if (v === o) n++; return [o, n]; }
   };

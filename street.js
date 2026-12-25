@@ -41,16 +41,16 @@ function leafTree(seed, tall, cards) {
 function leafMaterial(map) {
   const m = new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: .8, side: THREE.DoubleSide, alphaTest: .42, alphaToCoverage: true, envMapIntensity: .8 });
   m.onBeforeCompile = s => {
-    s.uniforms.time = U.time; s.uniforms.night = U.night; s.uniforms.season = U.season;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float time,season;varying float vLeaf;varying vec3 vTw;').replace('#include <begin_vertex>', `#include <begin_vertex>
-      vLeaf=step(.006,uv.x);vec3 io=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz;transformed+=vLeaf*.006*vec3(sin(time*1.7+io.x+position.y*21.),.6*sin(time*2.3+position.x*37.),cos(time*1.4+io.z+position.x*23.));vTw=io+position*9.;`)
-      .replace('#include <uv_vertex>', '#include <uv_vertex>\nif(uv.x>.006&&season>2.5)vMapUv.x+=.5;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vLeaf;varying vec3 vTw;uniform float night,season;${NOISE}`)
+    s.uniforms.time = U.time; s.uniforms.night = U.night; s.uniforms.season = U.season; s.uniforms.snow = U.snow;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float time,season;varying float vLeaf,vBare;varying vec3 vTw;').replace('#include <begin_vertex>', `#include <begin_vertex>
+      vLeaf=step(.005,uv.x);vec3 io=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz;transformed+=vLeaf*.006*vec3(sin(time*1.7+io.x+position.y*21.),.6*sin(time*2.3+position.x*37.),cos(time*1.4+io.z+position.x*23.));vTw=io+position*9.;`)
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvBare=0.;if(uv.x>.005&&season>2.5\n#ifdef USE_INSTANCING_COLOR\n&&instanceColor.g<instanceColor.r*1.2\n#endif\n){vMapUv.x+=.5;vBare=1.;}');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vLeaf,vBare;varying vec3 vTw;uniform float night,season,snow;${NOISE}`)
       .replace('#include <map_fragment>', `#include <map_fragment>
         {vec2 ts=vec2(1024.,512.)*vMapUv;vec2 a=dFdx(ts),b=dFdy(ts);float lod=max(0.,.5*log2(max(dot(a,a),dot(b,b))));if(vLeaf>.5){diffuseColor.a*=1.+lod*.28;
-          if(season<2.5){float tn=vn(vTw.xz*.37+vTw.y);diffuseColor.rgb*=mix(vec3(.82,.92,.8),vec3(1.22,1.10,.92),tn)*1.28;
-            if(season>1.5){float h=h21(floor(vTw.xz*.013+vTw.zx*.007));vec3 k=h<.35?vec3(1.9,.62,.18):h<.7?vec3(2.2,1.25,.22):vec3(1.5,.40,.20);float l=dot(diffuseColor.rgb,vec3(.3,.6,.1));diffuseColor.rgb=mix(diffuseColor.rgb,l*k*1.35,.55+.45*vn(vTw.xz*.7+3.));}}
-          else diffuseColor.rgb*=1.15;}}`)
+          if(vBare<.5){float tn=vn(vTw.xz*.37+vTw.y);diffuseColor.rgb*=mix(vec3(.82,.92,.8),vec3(1.22,1.10,.92),tn)*1.28;
+            if(season>1.5&&season<2.5){float h=h21(floor(vTw.xz*.013+vTw.zx*.007));vec3 k=h<.35?vec3(1.9,.62,.18):h<.7?vec3(2.2,1.25,.22):vec3(1.5,.40,.20);float l=dot(diffuseColor.rgb,vec3(.3,.6,.1));diffuseColor.rgb=mix(diffuseColor.rgb,l*k*1.35,.55+.45*vn(vTw.xz*.7+3.));}}
+          else diffuseColor.rgb*=1.15;if(snow>0.)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.78,.81,.86),snow*(vBare>.5?.42:.7)*smoothstep(.35,.7,vn(vTw.xz*3.+vTw.y*5.)));}}`)
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nif(vLeaf>.5){normal=normalize(vNormal);nonPerturbedNormal=normal;}')
       .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\n#if NUM_DIR_LIGHTS>0\nif(vLeaf>.5)reflectedLight.directDiffuse+=directLight.color*BRDF_Lambert(diffuseColor.rgb*vec3(1.15,1.12,.7))*(max(dot(-normal,directLight.direction),0.)*.55+.10);\n#endif')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.74,.46)*night*.16;');
