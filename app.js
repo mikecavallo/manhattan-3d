@@ -125,6 +125,7 @@ function onWorker(e) {
   } else if (m.t === 'detail') { // sharp ground patch under the camera
     const t = tiles.get(m.k); t.detReq = 0; const x = new THREE.Texture(m.bmp); x.flipY = false; x.colorSpace = THREE.SRGBColorSpace; x.anisotropy = 8; x.needsUpdate = true; x.onUpdate = () => { m.bmp.close && m.bmp.close(); x.onUpdate = null; };
     if (m.mask) { const y = new THREE.Texture(m.mask); y.flipY = false; y.generateMipmaps = true; y.anisotropy = 8; y.needsUpdate = true; y.onUpdate = () => { m.mask.close && m.mask.close(); y.onUpdate = null; }; if (t.det.tMask.value) t.det.tMask.value.dispose(); t.det.tMask.value = y; }
+    if (m.dir) { if (t.det.tDir.value) t.det.tDir.value.dispose(); const d = t.det.tDir.value = new THREE.DataTexture(m.dir, 64, 64, THREE.RedFormat); d.needsUpdate = true; }
     if (t.det.tDet.value) t.det.tDet.value.dispose(); t.det.tDet.value = x; t.detAt = m.sub.join(); t.det.detR.value.set(t.x0 + m.sub[0], -(t.y0 + m.sub[1] + m.sub[2]), m.sub[2], m.mask ? 2 : 1);
   } else if (m.t === 'tops') { const t = tiles.get(m.k); t.tops = m.top; t.topReq && t.topReq[1](); t.topReq = null;
   } else if (m.t === 'curb') {
@@ -141,7 +142,7 @@ function progress() {
 function addTile(m) {
   const t = { ...m, id: ++tileId, x0: m.i * TS, y0: m.j * TS, grp: new THREE.Group() };
   t.grp.position.set(t.x0, 0, -t.y0); world.add(t.grp); tiles.set(m.k, t); wide.cover(m.i, m.j);
-  t.gm = gMat.clone(); t.det = { tDet: { value: null }, tMask: { value: null }, detR: { value: new THREE.Vector4(0, 0, 1, 0) }, ctxK: { value: m.core ? 0 : 1 } }; t.gm.onBeforeCompile = s => { gMat.onBeforeCompile(s); Object.assign(s.uniforms, t.det); }; t.gm.customProgramCacheKey = gMat.customProgramCacheKey;
+  t.gm = gMat.clone(); t.det = { tDet: { value: null }, tMask: { value: null }, tDir: { value: null }, detR: { value: new THREE.Vector4(0, 0, 1, 0) }, ctxK: { value: m.core ? 0 : 1 } }; t.gm.onBeforeCompile = s => { gMat.onBeforeCompile(s); Object.assign(s.uniforms, t.det); }; t.gm.customProgramCacheKey = gMat.customProgramCacheKey;
   t.ground = new THREE.Mesh(groundGeo(m.h, m.core ? 2 : 8), t.gm); t.ground.receiveShadow = true; t.ground.visible = false; t.grp.add(t.ground); t.gres = m.core ? 2 : 8;
   if (m.shore && m.shore.idx.length) { const s = new THREE.Mesh(geom(m.shore), shoreMat); s.receiveShadow = true; t.shorem = s; s.visible = m.core || !dropShores; t.grp.add(s); }
   if (m.water) { const w = new THREE.Mesh(geom({ pos: m.water.pos, idx: m.water.idx }), wMat); w.receiveShadow = true; const s = new THREE.Mesh(geom({ pos: m.water.spos, idx: m.water.sidx }), shoreMat); t.grp.add(w, s); }
@@ -569,7 +570,7 @@ function stream() {
     const g = !t.core ? (t.d < 2500 ? 256 : 128) : t.d < (st ? 45 : 60) ? maxTex : t.d < 420 ? Math.min(2048, maxTex) : t.d < 1500 ? 1024 : t.d < 3500 ? 512 : 256;
     if (!t.painting && (g > t.gsize || g * 4 <= t.gsize && t.d > 700) && paints < 3) { t.painting = 1; paints++; wOf(t.k).postMessage({ t: 'paint', k: t.k, size: g }); }
     if (t.core && low && t.d < 60 && !t.detReq && t.gsize >= 1024) { const q = v => clamp(Math.round((v - DW / 2) / 32) * 32, 0, TS - DW), sub = [q(px - t.x0), q(py - t.y0), DW]; if (sub.join() !== t.detAt) { t.detReq = 1; wOf(t.k).postMessage({ t: 'paint', k: t.k, size: touch ? 1536 : 2048, sub }); } }
-    else if (t.detAt && (t.d > 160 || !low && pz > 400)) { t.det.tDet.value.dispose(); t.det.tDet.value = null; if (t.det.tMask.value) { t.det.tMask.value.dispose(); t.det.tMask.value = null; } t.det.detR.value.w = 0; t.detAt = null; }
+    else if (t.detAt && (t.d > 160 || !low && pz > 400)) { t.det.tDet.value.dispose(); t.det.tDet.value = null; if (t.det.tMask.value) { t.det.tMask.value.dispose(); t.det.tMask.value = null; } if (t.det.tDir.value) { t.det.tDir.value.dispose(); t.det.tDir.value = null; } t.det.detR.value.w = 0; t.detAt = null; }
     if (t.core && low && t.d < 130 && !t.curb && !t.curbReq) { t.curbReq = 1; wOf(t.k).postMessage({ t: 'curb', k: t.k }); } else if (t.curb && (t.d > 320 || !low && pz > 400)) { t.grp.remove(t.curb); t.curb.geometry.dispose(); t.curb = null; }
     const gr = t.core ? (t.d < 900 ? 1 : 2) : 8; if (gr !== t.gres) { t.ground.geometry.dispose(); t.ground.geometry = groundGeo(t.h, gr); t.gres = gr; }
     if (t.treem) { t.treem.visible = t.d < (touch ? 2200 : 5200); t.treem.geometry = t.d > 800 ? tinyTree : farTree; }
@@ -675,15 +676,23 @@ function picture() { // the frame on screen, without the buttons, with the credi
 }
 if (/[?&]embed/.test(location.search)) { document.body.classList.add('embed'); const a = $('full'); a.hidden = false; a.onclick = () => { a.href = copyLink(null, true); }; }
 const byBin = (k, bin) => { const t = tiles.get(k), i = t && t.b ? t.b.findIndex(b => b[0] === +bin) : -1; return i < 0 ? null : [t, i]; };
-let goal = null; function readLink() { const h = Object.fromEntries(new URLSearchParams(location.hash.slice(1))); goal = Object.keys(h).length ? h : null; if (goal && (goal.n || goal.by)) listing.set(goal.n, goal.by); if (goal && goal.hour) { setHour(clamp(+goal.hour || 14, 4, 23.9)); $('hour').value = hour; } if (goal && goal.wx) { wx.set(...goal.wx.split('-')); wxShow(); } if (goal && goal.at) { const [m, x, y] = goal.at.split('~'); if (isFinite(x) && isFinite(y) && m === 'm') { const [, , , d, a, p] = goal.at.split('~').map(Number); rig.x = +x; rig.y = +y; rig.dist = clamp(d || 900, 30, 21000); rig.yaw = a || 0; rig.pitch = clamp(p || .5, .1, 1.5); rig.tw = null; } } }
+let goal = null; function readLink() { const h = Object.fromEntries(new URLSearchParams(location.hash.slice(1))); goal = Object.keys(h).length ? h : null; if (goal) listing.set(goal.n, goal.by); if (goal && goal.hour) { setHour(clamp(+goal.hour || 14, 4, 23.9)); $('hour').value = hour; } if (goal && goal.wx) { wx.set(...goal.wx.split('-')); wxShow(); } if (goal && goal.at) { const [m, x, y] = goal.at.split('~'); if (isFinite(x) && isFinite(y) && m === 'm') { const [, , , d, a, p] = goal.at.split('~').map(Number); rig.x = +x; rig.y = +y; rig.dist = clamp(d || 900, 30, 21000); rig.yaw = a || 0; rig.pitch = clamp(p || .5, .1, 1.5); rig.tw = null; } } }
 function toGoal() { // once the city is in
   const g = goal; goal = null; if (!g) return; const at = g.at && g.at.split('~');
-  if (g.window) { const [k, bin, f, x, y, nx, ny] = g.window.split('~'), w = byBin(k, bin); if (w) openWindow(w[0], w[1], { f: +f || 1, p: [+x, +y, 0], n: [+nx, +ny] }); }
+  if (g.view) byAddress(g.view.slice(0, 160), +g.floor || 0);
+  else if (g.window) { const [k, bin, f, x, y, nx, ny] = g.window.split('~'), w = byBin(k, bin); if (w) openWindow(w[0], w[1], { f: +f || 1, p: [+x, +y, 0], n: [+nx, +ny] }); }
   else if (at && at[0] === 's' && at.slice(1).every(v => isFinite(v))) { const [, x, y, e, a, p] = at.map(Number); enterStreet(x, y, a, 1); const k = setInterval(() => { if (rig.mode !== 'street') return; clearInterval(k); rig.spitch = clamp(p, -1.4, 1.4); if (e > 3) { rig.fly = true; rig.eye = height(x, y) + e; rig.z = rig.eye - 1.72; lastPool = null; } }, 60); }
-  if (g.b && !g.window) { const w = byBin(...g.b.split('.')); if (w) show(...w); }
+  if (g.b && !g.window && !g.view) { const w = byBin(...g.b.split('.')); if (w) show(...w); }
   if (g.layer) { const [id, a, b] = g.layer.split('.'); lay.setLayer(id, a ? [a / 1000, b / 1000] : 0); } if (g.owner) lay.setOwner(+g.owner); if (g.list) lay.addList(g.list.split('~').map(s => s.split('.')).filter(s => s.length === 2 && +s[1]).map(s => [s[0], +s[1]]).slice(0, 12));
 }
 addEventListener('hashchange', () => { readLink(); toGoal(); });
+async function byAddress(q, floor) { // #view=200 East 62nd Street&floor=14 : a listing site can build this from its own addresses
+  let r = null, w = null; try { const [m, d] = await Promise.all([import('./address.js'), J('search.json')]); r = m.finder(d.b)(q); } catch { return say('The directory did not load. Check your connection and try again.'); }
+  if (r) { w = byBin(Math.floor(r.b[2] / TS) + '_' + Math.floor(r.b[3] / TS), r.b[5]); if (!w) for (const k of tiles.keys()) if (w = byBin(k, r.b[5])) break; }
+  if (!w) { $('q').value = q; return say('No building found at ' + q + '. Try the search box.'); }
+  { const [t, i] = w, q = t.b[i]; t.b.forEach((p, j) => { if (p[2] && p[2] === q[2] && p[1] === q[1] && p[19] > t.b[w[1]][19] + 50) w[1] = j; }); } // a tower and its low wing can share an address: take the tower
+  const f = floor || r.floor || (r.top ? 999 : 0); openWindow(w[0], w[1], f ? { f } : undefined); if (!r.exact) say('That number is not on the city’s list. This is the nearest building on the same side of the street.');
+}
 
 /* ---------- the view from a window ---------- */
 const parkL = []; J('search.json').then(d => { for (const k of d.k) if (k[0]) parkL.push(k); }).catch(() => {});

@@ -51,7 +51,7 @@ async function loadBlock(m) {
     if (t.c) out.ctx = keep(context(t));
     out.shore = keep(shore(t));
     const w = inner(t); if (w) out.water = keep(w);
-    if (t.t) { out.trees = Float32Array.from(t.t); tr.push(out.trees.buffer); }
+    if (t.t) { out.trees = Float32Array.from(t.t); if (t.g) lawn(t, out.trees); tr.push(out.trees.buffer); }
     if (t.f) { out.furn = Float32Array.from(t.f); tr.push(out.furn.buffer); }
     if (t.g) { out.solid = solid(t); tr.push(out.solid.buffer); }
     tr.push(out.h.buffer);
@@ -410,7 +410,34 @@ function paint(m) {
     const ramp = (a, b) => { for (let i = 0; i < n; i++) { const d = D * (1 - i / n), v = Math.round(255 * (a + (b - a) * (1 - d / D))); x.lineWidth = d * 2; x.strokeStyle = `rgb(${v},0,0)`; x.stroke(); } };
     path(t.l.road); ramp(0, .5); x.save(); x.clip('evenodd'); x.fillStyle = '#f00'; x.fillRect(sub[0], sub[1], sub[2], sub[2]); path(t.l.road); ramp(1, .5); marks(x, t, L, line, { w: '#0f0', y: '#00f', road: '#f00', mask: true }); x.restore(); mask = c.transferToImageBitmap();
   }
-  self.postMessage({ t: m.sub ? 'detail' : 'paint', k: m.k, size: S, sub: m.sub, bmp, mask }, mask ? [bmp, mask] : [bmp]);
+  self.postMessage({ t: m.sub ? 'detail' : 'paint', k: m.k, size: S, sub: m.sub, bmp, mask, dir: mask && curbDir(t, m.sub) }, mask ? [bmp, mask] : [bmp]);
+}
+// Trees that stand in a park or on grass get type 3: the same tree, but no stone pit around the trunk.
+function lawn(t, T) {
+  const P = []; for (const n of ['park', 'grass', 'wood']) for (const poly of t.l[n] || []) { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; const R = poly.map(r => { let a = r[0], b = r[1]; const o = [a, b]; for (let i = 2; i < r.length; i += 2) { a += r[i]; b += r[i + 1]; o.push(a, b); } for (let i = 0; i < o.length; i += 2) { x0 = Math.min(x0, o[i]); x1 = Math.max(x1, o[i]); y0 = Math.min(y0, o[i + 1]); y1 = Math.max(y1, o[i + 1]); } return o; }); P.push([x0, x1, y0, y1, R]); }
+  for (let i = 0; i < T.length; i += 4) {
+    if (T[i + 3]) continue; const x = T[i], y = T[i + 1];
+    for (const [x0, x1, y0, y1, R] of P) { if (x < x0 || x > x1 || y < y0 || y > y1) continue; let c = false; for (const o of R) for (let a = 0, n = o.length, b = n - 2; a < n; b = a, a += 2) if (o[a + 1] > y !== o[b + 1] > y && x < (o[b] - o[a]) * (y - o[a + 1]) / (o[b + 1] - o[a + 1]) + o[a]) c = !c; if (c) { T[i + 3] = 3; break; } }
+  }
+}
+// Which way the nearest straight curb runs, every 2 m, so sidewalk flags can follow it: 0 = the Manhattan grid, then steps of 3 degrees.
+function curbDir(t, sub) {
+  const E = [], M = 45, x0 = sub[0], y0 = sub[1], D = sub[2], o = new Uint8Array(4096);
+  for (const poly of t.l.road) for (const r of poly) {
+    let a = r[0], b = r[1]; const X = [a / 10], Y = [b / 10]; for (let i = 2; i < r.length; i += 2) { a += r[i]; b += r[i + 1]; X.push(a / 10); Y.push(b / 10); }
+    for (let i = 0, n = X.length; i < n; i++) {
+      const j = (i + 1) % n, ax = X[i], ay = Y[i], dx = X[j] - ax, dy = Y[j] - ay, L = Math.hypot(dx, dy);
+      if (L < 7 || Math.max(ax, X[j]) < x0 - M || Math.min(ax, X[j]) > x0 + D + M || Math.max(ay, Y[j]) < y0 - M || Math.min(ay, Y[j]) > y0 + D + M) continue;
+      if ((ax < .5 || ax > TS - .5) && Math.abs(dx) < .05 || (ay < .5 || ay > TS - .5) && Math.abs(dy) < .05) continue; // the edge of the tile, not a curb
+      let g = (Math.atan2(dx, dy) * 180 / Math.PI - 29) % 90; if (g < 0) g += 90; E.push([ax, ay, dx, dy, L * L, g < 4.5 || g > 85.5 ? 0 : Math.round(g / 3)]);
+    }
+  }
+  for (let j = 0, q = 0; j < 64; j++) for (let i = 0; i < 64; i++, q++) {
+    const px = x0 + (i + .5) * D / 64, py = y0 + D - (j + .5) * D / 64; let best = 1e9, v = 0;
+    for (const e of E) { const u = Math.max(0, Math.min(1, ((px - e[0]) * e[2] + (py - e[1]) * e[3]) / e[4])), a = px - e[0] - e[2] * u, b = py - e[1] - e[3] * u, d = a * a + b * b; if (d < best) { best = d; v = e[5]; } }
+    o[q] = v * 4;
+  }
+  return o;
 }
 function rnd(s) { return () => (s = (s * 16807) % 2147483647) / 2147483647; }
 function speckle(x, t, names, S) {

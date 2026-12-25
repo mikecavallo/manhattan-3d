@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta property="og:title" content="Manhattan in 3D: show the view before the showing">
 <meta property="og:description" content="The view and the sunlight from any window in Manhattan, a file on every building, and 31,200 named storefronts. Runs in a browser.">
-<meta property="og:image" content="https://mikecavallo.github.io/manhattan-3d/docs/skyline.jpg">
+<meta property="og:image" content="https://mikecavallo.github.io/manhattan-3d/docs/dusk.jpg">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://mikecavallo.github.io/manhattan-3d/product.html">
@@ -33,6 +33,7 @@ a{color:inherit}
 .sign{position:absolute;left:max(5vw,18px,calc((100vw - 1240px)/2 + 5vw));bottom:clamp(18px,5vh,56px);width:min(560px,calc(100vw - 36px));background:var(--blk);border-top:7px solid #fff;box-shadow:inset 0 4px 0 var(--blk);padding:24px 26px 26px}
 h1{font-size:clamp(34px,4.4vw,54px);line-height:1.03;margin:0 0 12px;letter-spacing:-.02em;text-wrap:balance}
 .sign p{margin:0 0 20px;color:#d6d9db}
+.try label{display:block;font-weight:700;margin-bottom:8px}.try div{display:flex;gap:4px}.try input{flex:1;min-height:50px;border:0;padding:0 14px;font:inherit;background:#fff;color:#121314}.sign .also{margin:16px 0 0;display:flex;flex-wrap:wrap;gap:6px 24px}.also a{color:#fff;padding:6px 0}
 .row{display:flex;flex-wrap:wrap;gap:10px}
 h2{font-size:clamp(28px,3.4vw,44px);line-height:1.06;letter-spacing:-.02em;margin:0 0 14px;text-wrap:balance}
 h3{font-size:20px;margin:0 0 6px;line-height:1.2}
@@ -63,11 +64,12 @@ footer{background:var(--blk);color:#b9bdc1;padding-block:44px;font-size:15px}foo
 <header class="bar"><div class="w"><b>Manhattan in 3D</b><a href="#window">Window views</a><a href="#files">Building files</a><a href="#embed">On your site</a><a href="#accuracy">Accuracy</a><a class="btn" href="./">Open the map</a></div></header>
 
 <div class="hero">
-  <video id="film" poster="docs/skyline.jpg" muted loop playsinline preload="none" aria-label="A flight over Lower Manhattan, a walk through Times Square, the view from an apartment window and the map colored by rent"><source src="docs/tour.mp4" type="video/mp4"></video>
+  <video id="film" poster="docs/dusk.jpg" muted loop playsinline preload="none" aria-label="A flight over Lower Manhattan, a walk through Times Square, the view from an apartment window and the map colored by rent"><source src="docs/tour.mp4" type="video/mp4"></video>
   <div class="sign">
     <h1>Show the view before the showing</h1>
-    <p>Pick any building in Manhattan, pick a floor, and look out the window. See how many hours of sun it gets. Then send the link.</p>
-    <div class="row"><a class="btn" href="./">Open the map</a><a class="btn alt" href="./?tour">Take the 90-second tour</a></div>
+    <p>Look out any window in Manhattan and see how many hours of sun it gets. Then send the link.</p>
+    <form class="try" id="try"><label for="ad">Try an apartment you know</label><div><input id="ad" name="ad" required maxlength="140" autocomplete="off" placeholder="200 East 62nd Street, 14B"><button class="btn">See the view</button></div></form>
+    <p class="also"><a href="./">Open the map</a><a href="./?tour">Take the 90-second tour</a></p>
   </div>
 </div>
 
@@ -116,8 +118,9 @@ footer{background:var(--blk);color:#b9bdc1;padding-block:44px;font-size:15px}foo
 <section class="dark" id="embed"><div class="w">
   <h2>Put it on the listing</h2>
   <p style="max-width:40em">Every view has its own link, and every link can sit inside your own page. Find the spot, press Share, type the apartment and your phone number, and copy one line. Whoever opens it sees the view with your listing on it.</p>
-  <pre>&lt;iframe src="https://mikecavallo.github.io/manhattan-3d/?embed=1#at=m~-1500~-5550~2800~1.02~0.092" width="100%" height="480"&gt;&lt;/iframe&gt;</pre>
-  <p style="margin:0 0 22px"><a class="btn" href="./#window=0_1~1028714~20~368.7~836.7~0.876~-0.481&amp;hour=15.2&amp;n=Sample%20listing%3A%20floor%2020%20on%20Central%20Park%20West&amp;by=Your%20name%2C%20212-555-0142%2C%20you%40example.com">Open a sample listing</a></p>
+  <p style="max-width:40em">Got a lot of listings? Paste the addresses and get a link for each. Or build them yourself: the address and the floor are all the link needs.</p>
+  <pre>&lt;iframe src="https://mikecavallo.github.io/manhattan-3d/?embed=1#view=200%20East%2062nd%20Street&amp;amp;floor=14" width="100%" height="480"&gt;&lt;/iframe&gt;</pre>
+  <p style="margin:0 0 22px"><a class="btn" href="links.html">Make links for all your listings</a> <a class="btn alt" href="./#window=0_1~1028714~20~368.7~836.7~0.876~-0.481&amp;hour=15.2&amp;n=Sample%20listing%3A%20floor%2020%20on%20Central%20Park%20West&amp;by=Your%20name%2C%20212-555-0142%2C%20you%40example.com">Open a sample listing</a></p>
   <div class="emb" id="emb"><img src="docs/skyline.jpg" alt="" loading="lazy"><button class="btn" id="load" type="button">Load a live one here</button></div>
 </div></section>
 
@@ -155,6 +158,7 @@ footer{background:var(--blk);color:#b9bdc1;padding-block:44px;font-size:15px}foo
 <script>
 { const v = document.getElementById('film'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
   if (!calm) { v.preload = 'auto'; v.play().catch(() => { v.controls = true; }); } else v.controls = true;
+  document.getElementById('try').onsubmit = e => { e.preventDefault(); location.href = './#view=' + encodeURIComponent(document.getElementById('ad').value.trim()) + '&hour=14'; };
   document.getElementById('load').onclick = () => { const f = document.createElement('iframe'); f.src = './?embed=1#at=m~-1500~-5550~2800~1.02~0.092'; f.title = 'Manhattan in 3D'; f.allow = 'fullscreen'; document.getElementById('emb').replaceChildren(f); }; }
 </script>
 <script type="module">

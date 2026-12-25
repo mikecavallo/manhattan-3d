@@ -83,7 +83,7 @@ export function buildingMaterial() {
           float g=.86+.2*vn(vWp.xz*.7)+.08*vn(vWp.xz*3.1);
           rc=mix(rc,vec3(.30,.295,.285),max(tall,.25));
           if(roofOn>.5&&ru.x>0.&&ru.x<1.&&ru.y>0.&&ru.y<1.){vec3 ph=texture2D(tRoof,ru).rgb;rc=mix(ph,rc*g,tall);}else rc*=g;
-          float rd2=length(vWp-cameraPosition);if(rd2<260.){float rk=1.-smoothstep(90.,260.,rd2);vec2 rq=mat2(.8746,.4848,-.4848,.8746)*vWp.xz;float se=abs(fract(rq.x/.98)-.5),pw=fwidth(vWp.x)+fwidth(vWp.z);   // the photo is soft up close: add roofing felt, its seams and grit, each only while a pixel can hold it
+          float rd2=length(vWp-cameraPosition);if(rd2<260.){float rk=1.-smoothstep(90.,260.,rd2);vec2 rq=mat2(.8746,-.4848,.4848,.8746)*vWp.xz;float se=abs(fract(rq.x/.98)-.5),pw=fwidth(vWp.x)+fwidth(vWp.z);   // the photo is soft up close: add roofing felt, its seams and grit, each only while a pixel can hold it
             rc*=1.+rk*((vn(vWp.xz*9.)-.5)*.22*clamp(1.3-pw*10.,0.,1.)+(vn(vWp.xz*31.)-.5)*.22*clamp(1.3-pw*34.,0.,1.)+(vn(vWp.xz*.9)-.5)*.16)-rk*.16*smoothstep(.485-pw,.5,se)*clamp(1.2-pw*8.,0.,1.);}
           diffuseColor.rgb=rc;fRough=.93;
         } else facade(diffuseColor.rgb,fRough,fMetal,fEmi);
@@ -112,7 +112,7 @@ export function groundMaterial(AR, AROUND, mark) {
   m.onBeforeCompile = s => {
     glowU(s); s.uniforms.night = U.night; Object.assign(s.uniforms, GT, AR);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;varying float vGy;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp=(modelMatrix*vec4(position,1.)).xyz;vGy=normal.y;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWp;varying float vGy;uniform float night,wet,season;uniform sampler2D tDet,tMask,tGr;uniform vec4 detR;uniform float ctxK;float gBump=0.,gRough=.95,gWet=0.;\n${NOISE}${GLOW}${AROUND}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWp;varying float vGy;uniform float night,wet,season;uniform sampler2D tDet,tMask,tDir,tGr;uniform vec4 detR;uniform float ctxK;float gBump=0.,gRough=.95,gWet=0.;\n${NOISE}${GLOW}${AROUND}`)
       .replace('#include <map_fragment>', `#include <map_fragment>
         vec2 du=(vWp.xz-detR.xy)/detR.z;vec4 dt=texture2D(tDet,du);float dk=0.;
         if(detR.w>.5){vec2 de=min(du,1.-du)*detR.z;dk=clamp(min(de.x,de.y)/6.,0.,1.);diffuseColor=mix(diffuseColor,dt,dk);}
@@ -120,17 +120,18 @@ export function groundMaterial(AR, AROUND, mark) {
         if(ctxK>.5&&arOn>.5){vec4 ph=around(vWp.xz,0.);if(ph.a<.5)discard;gc=ph.rgb;gk=0.;}
         gc*=.95+.1*vn(vWp.xz*.09);
         float gl=dot(gc,vec3(.3,.6,.1)),grn=smoothstep(.02,.09,gc.g-gc.r*1.02)*step(gc.b,gc.g),rd=ctxK>.5?0.:1.-smoothstep(.10,.16,gl),crb=9.;  // what is this: grass, road, or pavement
-        vec2 gq=mat2(.8746,.4848,-.4848,.8746)*vWp.xz;                                                          // the street grid, 29 degrees
+        vec2 gq=mat2(.8746,-.4848,.4848,.8746)*vWp.xz;                                                          // the street grid, 29 degrees
         if(detR.w>1.5&&dk>0.){
+          float da=floor(texelFetch(tDir,ivec2(clamp(du,0.,.999)*64.),0).r*63.75+.5);if(da>0.){float a=.50615+da*.05236,ca=cos(a),sa=sin(a);gq=mat2(ca,-sa,sa,ca)*vWp.xz;}   // off the grid the flags follow the nearest curb
           vec4 mk=texture2D(tMask,du);vec2 fw=max(fwidth(du)*detR.z,vec2(.004));float e=max(fw.x,fw.y),r=(mk.r-.5)*1.2;   // metres from the curb, road side positive
           float inr=smoothstep(-e*.6,e*.6,r),pw=clamp(e/.0625*.35,.07,.5);
           vec3 ag=texture2D(tGr,vWp.xz*.37).rgb,ah=texture2D(tGr,mat2(.6,.8,-.8,.6)*vWp.xz*.083+.31).rgb;
           float wr=ag.r*.55+ah.r*.45+(vn(vWp.xz*.45)-.5)*.30,wh=smoothstep(.5-pw,.5+pw,mk.g)*smoothstep(.27,.40,wr+.1),yl=smoothstep(.5-pw,.5+pw,mk.b)*smoothstep(.27,.40,wr+.1);
           float base=clamp(gl,.045,.13);vec3 rc=vec3(1.,.97,.925)*mix(base*1.6,.155,.7)*(.93+.18*vn(vWp.xz*.17))*(1.-.22*smoothstep(.42,.0,r));
           rc=mix(rc,vec3(.66,.65,.61),wh*.92);rc=mix(rc,vec3(.62,.36,.045),yl*.92);
-          vec3 sw=gc;vec2 fl=gq/1.52,fc=floor(fl),ff=abs(fract(fl)-.5);float fe=max(fwidth(fl.x),fwidth(fl.y)),jn=1.-smoothstep(.0055+fe*.5,.0085+fe*1.2,.5-max(ff.x,ff.y));
-          float hf=h21(fc+7.3);float notg=1.-grn;
-          sw*=mix(1.,.90+.16*hf-(hf>.93?.17:0.),notg);sw*=1.-jn*notg*.52*clamp(.02/fe,0.,1.);
+          vec3 sw=gc;vec2 fl=gq/1.52,fc=floor(fl),ff=abs(fract(fl)-.5);vec2 fj=fwidth(fl),jv=(1.-smoothstep(.003+fj*.35,.006+fj,.5-ff))*clamp(.013/fj,0.,1.);float jn=max(jv.x,jv.y);
+          float hf=h21(fc+7.3);float notg=1.-smoothstep(.02,.22,grn);
+          sw*=mix(1.,.90+.16*hf-(hf>.93?.17:0.),notg);sw*=1.-jn*notg*.44;
           vec2 gg=vWp.xz*1.7,gi=floor(gg);float gh=h21(gi+3.7);vec2 go=gg-gi-vec2(.2+.6*h21(gi+1.1),.2+.6*h21(gi+9.4));sw*=1.-step(.80,gh)*notg*.26*(1.-smoothstep(.035+gh*.02,.05+gh*.025,length(go)))*(1.-smoothstep(14.,30.,gd));   // old chewing gum
           float cb=smoothstep(-.19-e,-.17+e,r)*(1.-inr);sw=mix(sw,vec3(.40,.39,.37)*(.86+.28*h21(floor(gq*vec2(.55,.55)))),cb*notg*.85);sw*=1.-.5*cb*(1.-smoothstep(.006,.02+e,abs(r+.18)))*notg;
           vec3 nc=mix(sw,rc,inr);if(vGy<.62){nc=vec3(.36,.35,.33)*(.86+.28*vn(floor(gq/2.4)*7.+3.))*(.94+.12*vn(vec2(dot(vWp.xz,vec2(9.,7.)),vWp.y*40.)));gk*=.12;}
@@ -168,7 +169,7 @@ export function waterMaterial(mark) { // mark: leave a note in the alpha channel
       vec2 vg(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*(3.-2.*f),d=6.*f*(1.-f);float a=h21(i),b=h21(i+vec2(1,0)),c=h21(i+vec2(0,1)),e=h21(i+vec2(1,1));return d*vec2(mix(b-a,e-c,u.y),mix(c-a,e-b,u.x));}
       mat2 wm(float a){float c=cos(a),s=sin(a);return mat2(c,s,-s,c);}`)
       .replace('#include <map_fragment>', `float wd=length(vWp-cameraPosition),wf=max(length(fwidth(vWp.xz)),.001);vec2 wq=vWp.xz;
-        vec2 fl=mat2(.875,.485,-.485,.875)*wq;wP=smoothstep(.30,.74,vn(vec2(fl.x*.0052,fl.y*.0016)+time*.003)*.62+vn(vec2(fl.x*.021,fl.y*.0065)-time*.006)*.38);   // wind patches run along the river
+        vec2 fl=mat2(.875,-.485,.485,.875)*wq;wP=smoothstep(.30,.74,vn(vec2(fl.x*.0052,fl.y*.0016)+time*.003)*.62+vn(vec2(fl.x*.021,fl.y*.0065)-time*.006)*.38);   // wind patches run along the river
         float k=mix(.55,1.35,wP),lost=0.;mat2 r1=wm(.6),r2=wm(1.9),r3=wm(2.7);
         #define OCT(L,A,R,V) {float q=smoothstep(.5,.12,wf/L);wG+=(vg(R*wq/L+V*time/L)*R)*A*k*q;lost+=A*A*k*k*(1.-q);}
         OCT(38.,.020,r2,vec2(1.1,.4))OCT(13.,.034,r1,vec2(-.9,.8))OCT(4.7,.046,r3,vec2(.8,1.1))OCT(1.7,.055,r2,vec2(-.7,.6))OCT(.62,.050,r1,vec2(.4,-.5))
@@ -206,24 +207,26 @@ export function treeMaterial(far, fine = false) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95, side: far ? THREE.FrontSide : THREE.DoubleSide });
   m.onBeforeCompile = s => {
     s.uniforms.uNear = U.near; s.uniforms.time = U.time; s.uniforms.season = U.season; s.uniforms.snow = U.snow;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 uNear;uniform float time;varying vec3 vL;varying float vLeaf;varying float vD;varying vec2 vTr;')
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 uNear;uniform float time;varying vec3 vL;varying float vLeaf;varying float vD;varying vec3 vTr;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vec3 io=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz;vL=position*vec3(9.)+io;vLeaf=step(color.r,color.g);vTr=vec2(fract(sin(dot(io.xz,vec2(12.9898,78.233)))*43758.5453),0.);
+        vec3 io=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz;vL=position*vec3(9.)+io;vLeaf=step(color.r,color.g);vTr=vec3(fract(sin(dot(io.xz,vec2(12.9898,78.233)))*43758.5453),0.,position.y);
         #ifdef USE_INSTANCING_COLOR
         vTr.y=step(1.2,instanceColor.g/max(instanceColor.r,.01));
         #endif
         ${far ? 'if(distance(io.xz,uNear.xy)<uNear.z)transformed*=0.;' : 'transformed.xz+=vLeaf*.012*sin(time*1.3+io.x+position.y*5.);'}
         vD=distance(io,cameraPosition);`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vL;varying float vLeaf;varying float vD;varying vec2 vTr;uniform float season,snow;
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vL;varying float vLeaf;varying float vD;varying vec3 vTr;uniform float season,snow;
       float h31(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
       float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x),mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y),mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x),mix(h31(i+vec3(0,1,1)),h31(i+vec3(1,1,1)),f.x),f.y),f.z);}
       float leafH=0.;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         if(vLeaf>.5){float l=n3(vL*${far ? '.9' : '3.4'})*.6+n3(vL*${far ? '2.' : '9.'})*.4;${far ? '' : 'if(l<.40&&vD<130.)discard;'}${far && fine ? `
-          float px=length(fwidth(vL)),a0=1.-smoothstep(.35,1.2,px*.7),a1=1.-smoothstep(.3,1.,px*1.7),a2=1.-smoothstep(.3,1.,px*4.6);
-          if(a0>.01){float lf=mix(.5,n3(vL*.7+7.),a0)*.44+(a1>.01?mix(.5,n3(vL*1.7),a1):.5)*.34+(a2>.01?mix(.5,n3(vL*4.6),a2):.5)*.22,rim=1.-abs(dot(normalize(vNormal),normalize(vViewPosition)));leafH=lf*a0*1.6;
+          // each size of clump counts only while a pixel can hold it, and the ones left keep their full contrast
+          float px=length(fwidth(vL))*.62,b0=1.-smoothstep(.5,1.2,px*.36),b1=1.-smoothstep(.4,.95,px*.85),b2=1.-smoothstep(.35,.85,px*1.9),b3=1.-smoothstep(.3,.8,px*4.6),a0=b0;
+          diffuseColor.rgb*=mix(1.,smoothstep(.30,.80,vTr.z)*.55+.47,.9);
+          if(a0>.01){vec4 w=vec4(b0*.16*(1.-b2*.8),b1*.44,b2*.30,b3*.22);float lf=(w.x*n3(vL*.36+3.)+w.y*(b1>.01?n3(vL*.85+7.):0.)+w.z*(b2>.01?n3(vL*1.9):0.)+w.w*(b3>.01?n3(vL*4.6):0.))/dot(w,vec4(1.));float rim=1.-abs(dot(normalize(vNormal),normalize(vViewPosition)));leafH=lf*a0*1.6;
             if(smoothstep(.34,1.,rim)*a0>lf*1.3-.06)discard;l=mix(l,l*.4+lf*.6,a0);diffuseColor.rgb*=mix(1.,smoothstep(.2,.68,lf)*.95+.34,a0);}` : ''}diffuseColor.rgb*=.58+l*.95;${far ? 'if(season<1.5||vTr.y>.5)diffuseColor.rgb*=mix(vec3(.64,.71,.58),vec3(.94,.90,.58),vTr.x);' : ''}
-          if(season>1.5&&vTr.y<.5){float g=dot(diffuseColor.rgb,vec3(.3,.6,.1));if(season<2.5){vec3 k=vTr.x<.35?vec3(1.9,.62,.18):vTr.x<.7?vec3(2.1,1.2,.22):vTr.x<.86?vec3(1.5,.42,.2):vec3(1.1,1.05,.5);diffuseColor.rgb=g*k*1.15;}
+          if(season>1.5&&vTr.y<.5){float g=dot(diffuseColor.rgb,vec3(.3,.6,.1));if(season<2.5){vec3 k=vTr.x<.24?vec3(1.75,.68,.24):vTr.x<.56?vec3(1.95,1.22,.28):vTr.x<.74?vec3(1.4,.58,.26):vec3(1.05,1.05,.46);diffuseColor.rgb=g*k*1.15;}
             else{if(l<.53)discard;diffuseColor.rgb=mix(vec3(.13,.11,.092),vec3(.62,.65,.69),snow*smoothstep(.45,.9,vL.y*0.+l));}}
           else if(snow>0.)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.75,.79,.84),snow*smoothstep(.48,.62,l)*.8);}`);
     if (far && fine) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>

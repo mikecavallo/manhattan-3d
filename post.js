@@ -57,6 +57,7 @@ export function makePost(renderer, touch) {
         vec3 v=p/z;float f=1.-exp(-dens*dens*z*z);float g=max(dot(v,sunV),0.);float a3=.5+.5*dot(v,sunV);vec3 fc=fogC+dusk*(pow(a3,5.)*.95+a3*a3*.12+.05)+sunC*(pow(g,6.)*.12+pow(g,40.)*.16);c=mix(c,fc,f);}
       c+=texture2D(tB,u).rgb*bk/ex;
       c=aces(c);
+      {float mx=max(c.r,max(c.g,c.b)),mn=min(c.r,min(c.g,c.b)),rg=mx-mn+1e-4,dy=1.-night,w=c.g>=mx?smoothstep(0.,.35,(c.g-c.r)/rg):c.r>=mx?1.-smoothstep(.2,.5,(c.g-c.b)/rg):.4;c=mix(vec3(dot(c,vec3(.30,.59,.11))),c,1.-dy*w*.27*smoothstep(.36,.86,rg/(mx+.04)));c=mix(c,sqrt(max(c,0.)),.05*dy);} // daylight film grade: brick reds and leaf greens calm down, oranges and signs keep their color, shadows stay open
       c=pow(c,vec3(1./2.2));                                            // grade in display space
       float l=dot(c,vec3(.3,.59,.11));c=mix(vec3(l),c,1.05);c=mix(c,c*c*(3.-2.*c),.24*(1.-low));c+=vec3(-.006,.0,.010)*(1.-l)*(1.-l);c+=vec3(.010,.004,-.010)*l*l;
       vec2 q=u-.5;c*=1.-dot(q,q)*.28;c+=(fract(sin(dot(gl_FragCoord.xy+time,vec2(12.9898,78.233)))*43758.5453)-.5)*grain;

@@ -2,7 +2,7 @@
 
 All of Manhattan in a browser tab. 45,600 buildings at their surveyed positions and heights, the real street grid, the parks, the bridges, and about 41,000 named shops and businesses. Fly over it, drop to the sidewalk and walk, or stand at any window and see what it looks out on.
 
-![Lower Manhattan from over the Hudson, with the evening sun on the towers](docs/skyline.jpg)
+![Lower Manhattan from over the Hudson at dusk, with the office lights coming on](docs/dusk.jpg)
 
 **[Open it in your browser](https://mikecavallo.github.io/manhattan-3d/)**, **[take the 90-second tour](https://mikecavallo.github.io/manhattan-3d/?tour)**, or read **[what it is for](https://mikecavallo.github.io/manhattan-3d/product.html)**.
 
@@ -106,6 +106,20 @@ It works out how many hours of direct sun the window gets in winter, spring and 
 ```html
 <iframe src="https://mikecavallo.github.io/manhattan-3d/?embed=1#at=m~-1500~-5550~2800~1.02~0.092" width="100%" height="480"></iframe>
 ```
+
+### Links from an address
+
+An address and a floor are enough. This opens at a window on the 14th floor:
+
+```text
+https://mikecavallo.github.io/manhattan-3d/#view=200%20East%2062nd%20Street&floor=14
+```
+
+It reads addresses the way people type them, so `200 E 62nd St Apt 14B, New York, NY 10065` lands in the same place, and `432 Park Ave PH` opens on the top floor. Add `&hour=9` for the morning, `&n=` for a headline and `&by=` for a contact line. For an iframe, put `?embed=1` before the `#`.
+
+With a list of listings, use **[the link maker](https://mikecavallo.github.io/manhattan-3d/links.html)**: paste the addresses, one per line, and copy a link for each or download them all as a spreadsheet. It runs in your browser and sends nothing anywhere.
+
+Two things to check before you send one. Apartment numbers do not always match the floor. And the link opens on the side of the building with the most open view, which may not be that apartment's side.
 
 ## What you will see
 
@@ -223,6 +237,8 @@ west.js          the High Line and the rail yard
 street.js        trees, parked cars, tree pits and sidewalk sheds near you
 window.js        the view from a window and its hours of sun
 report.js        the one-page window sheet
+address.js       finds a building from an address as people type it
+links.html       turns a list of listings into links to their views
 layers.js        map layers, owner portfolios, shortlist, share links
 tour.js          the guided tour
 weather.js       rain, snow, fog and seasons

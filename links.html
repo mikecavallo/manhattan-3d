@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A view link for every listing</title>
+<meta name="description" content="Paste your Manhattan listings, one address per line, and get a link to the view from each apartment, with your name and number on it.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" href="docs/icon.svg" type="image/svg+xml">
+<style>
+:root{--blk:#121314;--ink:#121314;--soft:#5a5f64;--line:#d9dbdd;--org:#ff6a13;--grn:#00694a;--f:"Helvetica Neue",Helvetica,Arial,sans-serif;color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#fff;color:var(--ink);font:17px/1.5 var(--f)}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--org);outline-offset:3px}
+.w{max-width:1240px;margin:auto;padding-inline:max(5vw,18px)}
+.bar{background:var(--blk);color:#fff;border-top:5px solid #fff;box-shadow:inset 0 3px 0 var(--blk)}
+.bar .w{display:flex;align-items:center;gap:22px;min-height:60px}.bar b{font-size:20px;margin-right:auto}.bar a{font-size:15px;text-decoration:none}.bar a:hover{text-decoration:underline}
+h1{font-size:clamp(32px,4.4vw,52px);line-height:1.05;letter-spacing:-.02em;margin:0 0 12px;text-wrap:balance}
+main{padding-block:clamp(32px,5vw,64px)}
+.lead{max-width:42em;margin:0 0 28px}
+label{display:block;font-weight:700;margin-bottom:6px}
+input,textarea,select{width:100%;font:inherit;color:inherit;background:#fff;border:2px solid var(--ink);border-radius:0;padding:10px 12px;min-height:50px}
+textarea{min-height:236px;resize:vertical;line-height:1.6}
+.in{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:18px clamp(20px,4vw,48px);align-items:start}
+.side{display:grid;gap:18px}.fine{margin:6px 0 0;color:var(--soft);font-size:15px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:50px;padding:0 20px;background:var(--org);color:#121314;font:700 17px var(--f);text-decoration:none;border:0;cursor:pointer}.btn:hover{background:#ff8a45}
+.btn.k{background:var(--blk);color:#fff}.btn.k:hover{background:#33373a}
+#out{margin-top:clamp(30px,5vw,56px)}
+.top{display:flex;flex-wrap:wrap;gap:10px 12px;align-items:center;background:var(--grn);color:#fff;padding:14px 18px}.top h2{margin:0 auto 0 0;font-size:24px;line-height:1.2}
+.rows{list-style:none;margin:0;padding:0}
+.rows li{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,5fr) 92px auto;gap:6px 20px;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line)}
+.rows b{display:block}.rows small{display:block;color:var(--soft);font-size:15px;line-height:1.35}.rows input{min-height:44px;padding:6px 10px;font-variant-numeric:tabular-nums}
+.rows .do{display:flex;gap:8px}.rows .do>*{min-height:44px;padding:0 14px;font-size:15px}
+.rows .bad{color:#a11a12}.fl{font-size:15px;font-weight:400;margin:0}
+#msg{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--blk);color:#fff;padding:12px 18px;visibility:hidden}#msg.on{visibility:visible}
+footer{background:var(--blk);color:#b9bdc1;padding-block:32px;font-size:15px}footer p{max-width:62em;margin:0}
+@media(max-width:860px){.in{grid-template-columns:minmax(0,1fr)}.rows li{grid-template-columns:minmax(0,1fr) 92px;padding-inline:0}.rows li>:first-child,.rows li>:nth-child(2){grid-column:1/-1}.rows li>:nth-child(3){order:4}.rows .do{order:3}}
+</style>
+</head>
+<body>
+<header class="bar"><div class="w"><b>Manhattan in 3D</b><a href="product.html">About</a><a href="./">Open the map</a></div></header>
+<main class="w">
+  <h1>A view link for every listing</h1>
+  <p class="lead">Paste your Manhattan listings, one per line. Each one becomes a link that opens at the window of that apartment, with your name on the view.</p>
+  <form id="f" class="in">
+    <div><label for="t">Listings</label><textarea id="t" spellcheck="false" autocomplete="off" placeholder="200 East 62nd Street, Apt 14B&#10;88 Greenwich St #2101&#10;The San Remo, 20C"></textarea><p class="fine">The floor comes from the apartment number. You can change it below. Up to 500 at a time.</p></div>
+    <div class="side">
+      <div><label for="by">Your name and contact</label><input id="by" maxlength="120" autocomplete="off" placeholder="Name, phone or email"><p class="fine">Shown on every view. Leave it empty to show nothing.</p></div>
+      <div><label for="h">Time of day</label><select id="h"><option value="9">Morning</option><option value="14" selected>Afternoon</option><option value="18.6">Sunset</option><option value="21">After dark</option></select></div>
+      <button class="btn">Make the links</button>
+      <p class="fine" style="margin:0">Everything happens in your browser. The addresses and your contact are not sent to us or saved. They are written into the links, so whoever has a link can read them.</p>
+    </div>
+  </form>
+  <section id="out" hidden><div class="top"><h2 id="n" aria-live="polite"></h2><button class="btn k" id="all" type="button">Copy all links</button><button class="btn k" id="csv" type="button">Download for a spreadsheet</button></div><ul class="rows" id="r"></ul></section>
+</main>
+<footer><div class="w"><p>Building shapes and heights are from city surveys. Facades are drawn, not photographed. Check each view before you send it: apartment numbers do not always match the floor, and the link opens on the side with the most open view, which may not be your line. To change the side, open the link, step to the right window and press Share. Map data: City of New York, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</p></div></footer>
+<div id="msg" role="status"></div>
+<script type="module">
+import { finder } from './address.js';
+const $ = i => document.getElementById(i), esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'); let find = null, L = [], mt = 0;
+const say = m => { $('msg').textContent = m; $('msg').classList.add('on'); clearTimeout(mt); mt = setTimeout(() => $('msg').classList.remove('on'), 3500); };
+const where = b => b[1] || b[0], root = location.href.replace(/[?#].*$/, '').replace(/[^/]*$/, '');
+const link = (o, emb) => root + (emb ? '?embed=1' : '') + '#view=' + encodeURIComponent(where(o.b)) + (o.fl || o.top ? '&floor=' + (o.fl || 999) : '') + '&hour=' + $('h').value + '&n=' + encodeURIComponent((where(o.b) + (o.unit ? ', ' + o.unit : o.fl ? ', floor ' + o.fl : '')).slice(0, 90)) + ($('by').value.trim() ? '&by=' + encodeURIComponent($('by').value.trim()) : '');
+const good = () => L.filter(o => o.b), copy = (t, m) => (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => say(m), () => prompt('Copy this', t));
+function draw() {
+  $('out').hidden = false; const g = good().length; $('n').textContent = g === L.length ? `${g} ${g === 1 ? 'link' : 'links'} ready` : `${g} of ${L.length} found`; $('all').hidden = $('csv').hidden = !g;
+  $('r').innerHTML = L.map((o, i) => `<li><div>${esc(o.q)}</div>` + (o.b ? `<div><b>${esc(o.b[0] || o.b[1])}</b><small>${o.b[0] && o.b[1] && o.b[0] !== o.b[1] ? esc(o.b[1]) + '. ' : ''}${o.exact ? '' : 'Nearest number on the block, so check it. '}${o.top ? 'Opens on the top floor.' : o.fl ? '' : 'No floor given, so it opens high up.'}</small></div><label class="fl">Floor<input data-i="${i}" inputmode="numeric" maxlength="3" value="${o.fl || ''}" placeholder="${o.top ? 'Top' : ''}"></label><div class="do"><a class="btn" data-o="${i}" target="_blank" rel="noopener" href="${esc(link(o))}">Open</a><button class="btn k" type="button" data-c="${i}">Copy</button></div>` : '<div class="bad">Not found. Check the spelling, or that it is in Manhattan.</div><span></span><span></span>') + '</li>').join('');
+}
+const fresh = () => document.querySelectorAll('[data-o]').forEach(a => { a.href = link(L[+a.dataset.o]); });
+$('f').onsubmit = async e => {
+  e.preventDefault(); const T = $('t').value.replace(/\t+/g, ', ').split(/\r?\n/).map(s => s.trim()).filter(Boolean).slice(0, 500); if (!T.length) { $('t').focus(); return say('Paste at least one address'); }
+  if (!find) { say('Loading the city’s address list'); try { find = finder((await (await fetch('data/search.json')).json()).b); } catch { return say('The address list did not load. Check your connection and try again.'); } $('msg').classList.remove('on'); }
+  L = T.map(q => { const r = find(q); return r ? { q, b: r.b, exact: r.exact, unit: r.unit, top: r.top, fl: r.floor } : { q }; }); draw(); $('out').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+};
+$('r').oninput = e => { const i = e.target.dataset.i; if (i === undefined) return; L[i].fl = Math.min(150, parseInt(e.target.value, 10) || 0); fresh(); }; $('by').oninput = $('h').onchange = fresh;
+$('r').onclick = e => { const b = e.target.closest('[data-c]'); if (b) copy(link(L[+b.dataset.c]), 'Link copied'); };
+$('all').onclick = () => copy(good().map(o => o.q + '\n' + link(o)).join('\n\n'), 'All links copied');
+$('csv').onclick = () => { const q = s => '"' + String(s).replace(/^[=+\-@]/, "'$&").replace(/"/g, '""') + '"', R = [['Listing', 'Building', 'Floor', 'Link', 'Code for your website']]; for (const o of good()) R.push([o.q, where(o.b), o.fl || (o.top ? 'Top' : ''), link(o), `<iframe src="${link(o, true)}" width="100%" height="560" style="border:0" allow="fullscreen" title="The view"></iframe>`]); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + R.map(r => r.map(q).join(',')).join('\r\n')], { type: 'text/csv' })); a.download = 'view-links.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+</script>
+</body>
+</html>
