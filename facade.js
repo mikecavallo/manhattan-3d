@@ -240,13 +240,14 @@ void facade(inout vec3 col,inout float rough,inout float metal,inout vec3 emi){
   tilt*=fade;nl=mix(nl,vec3(tilt,1.),gm*glassy*(1.-covP)*fade);
   vec3 rl=vec3(v.x+2.*tilt.x*vz,v.y+2.*tilt.y*vz,vz);
   float D=17.+9.*hs.x,t=D/max(rl.z,.06);vec2 q=vec2(m.x+rl.x*t,m.y+rl.y*t);
-  float lot=floor(q.x/8.5+seed*13.),lh=h21(vec2(lot,seed*7.)),ho=mix(13.+20.*lh*lh,H*.85,.35),under=1.-smoothstep(ho-.35-t*.012,ho+.35+t*.012,q.y);
+  float lot=floor(q.x/8.5+seed*13.),lh=h21(vec2(lot,seed*7.)),lq=q.x/46.+seed*5.,l2=h21(vec2(floor(lq),seed*3.+1.)),tw=step(.52,l2)*bx(vec2(fract(lq),.5),vec2(.1+.12*l2,0.),vec2(.92,1.),vec2(.01+t*.0004,.1)),ho=max(13.+20.*lh*lh,tw*min(H,260.)*(l2*1.5-.55)),under=1.-smoothstep(ho-.35-t*.012,ho+.35+t*.012,q.y);
   vec3 oc=lh<.4?vec3(.27,.13,.09):lh<.7?vec3(.40,.35,.28):lh<.85?vec3(.17,.12,.09):vec3(.30,.31,.32);
+  tw*=step(33.,ho);oc=mix(oc,l2<.68?vec3(.33,.30,.25):l2<.86?vec3(.15,.18,.21):vec3(.25,.27,.29),tw); // a few towers stand over the row across the street
   vec2 ow=vec2(fract(q.x/2.4),fract(q.y/3.3)),wf=vec2(.03+t*.0025);float owin=bx(ow,vec2(.28,.24),vec2(.72,.80),wf);
   float olit=max(-S.z,0.)*smoothstep(-.02,.08,sunDir.y);
   vec3 city=mix(oc,vec3(.05,.06,.07),owin*.85)*(.20+1.05*olit)*(1.-night*.97)+vec3(1.,.66,.36)*owin*night*step(.62,h21(floor(vec2(q.x/2.4,q.y/3.3))))*.45;
   city=mix(vec3(.13,.13,.135)*(1.-night*.93),city,smoothstep(0.,.8,q.y));
-  city=mix(city,(vec3(.41,.46,.52)+.20*olit)*(1.-night*.95),max(smoothstep(35.,260.,t),smoothstep(22.,90.,m.y)*(coated?.55:1.))*(coated?.9:.6));
+  city=mix(city,(vec3(.41,.46,.52)+.20*olit)*(1.-night*.95),max(smoothstep(35.,260.,t),smoothstep(22.,90.,m.y)*(coated?.55:1.)*(1.-.45*tw))*(coated?.9:.6));
   float f0=coated?mix(.10,.46,refl):.085,F=f0+(1.-f0)*pow(1.-clamp(vz,0.,1.),5.);
   // glass seen from above mirrors what lies below it: roofs, streets, and haze farther out
   float dn=smoothstep(.03,-.06,rl.y),clr=(1.-under)*dn;
@@ -257,7 +258,7 @@ void facade(inout vec3 col,inout float rough,inout float metal,inout vec3 emi){
     vec2 sg=abs(fract(gp/vec2(270.,80.))-.5);roof=mix(roof,vec3(.095,.10,.095),max(smoothstep(.43,.47,sg.x),smoothstep(.35,.42,sg.y))*.8);
     roof=mix(vec3(.19,.18,.165)*(.75+.5*vn(gp/140.)),roof,fd);
     vec3 grd=roof*(.45+1.15*smoothstep(-.02,.25,sunDir.y))*(1.-night*.96)+vec3(1.,.66,.36)*night*(.02+.10*step(.8,r1)*fd);
-    city=mix(city,mix(vec3(.42,.47,.53)*(.55+.55*smoothstep(-.02,.25,sunDir.y))*(1.-night*.95),grd,exp(-tg/1900.)),clr);}
+    city=mix(city,mix(vec3(.42,.47,.53)*(.55+.55*smoothstep(-.02,.25,sunDir.y))*(1.-night*.95),grd,exp(-tg/1150.)),clr);}
   under=max(under,dn);
   fCity=under*pane;fCityC=city*F*(coated?mix(vec3(1.),gc*2.,.5):vec3(1.));
   float lf=clamp(1.35-max(fw.x,fw.y)*1.5,0.,1.);

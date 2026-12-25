@@ -51,7 +51,7 @@ async function loadBlock(m) {
     if (t.c) out.ctx = keep(context(t));
     out.shore = keep(shore(t));
     const w = inner(t); if (w) out.water = keep(w);
-    if (t.t) { out.trees = Float32Array.from(t.t); if (t.g) lawn(t, out.trees); tr.push(out.trees.buffer); }
+    if (t.t) { out.trees = Float32Array.from(t.t); if (t.g) { offCurb(t, out.trees); lawn(t, out.trees); } tr.push(out.trees.buffer); }
     if (t.f) { out.furn = Float32Array.from(t.f); tr.push(out.furn.buffer); }
     if (t.g) { out.solid = solid(t); tr.push(out.solid.buffer); }
     tr.push(out.h.buffer);
@@ -411,6 +411,20 @@ function paint(m) {
     path(t.l.road); ramp(0, .5); x.save(); x.clip('evenodd'); x.fillStyle = '#f00'; x.fillRect(sub[0], sub[1], sub[2], sub[2]); path(t.l.road); ramp(1, .5); marks(x, t, L, line, { w: '#0f0', y: '#00f', road: '#f00', mask: true }); x.restore(); mask = c.transferToImageBitmap();
   }
   self.postMessage({ t: m.sub ? 'detail' : 'paint', k: m.k, size: S, sub: m.sub, bmp, mask, dir: mask && curbDir(t, m.sub) }, mask ? [bmp, mask] : [bmp]);
+}
+// The census puts some street trees on the curb or just over it: stand those a full pit's width inside the sidewalk.
+function offCurb(t, T) {
+  const Q = []; for (const poly of t.l.road || []) for (const r of poly) { let a = r[0], b = r[1]; const o = [a, b]; for (let i = 2; i < r.length; i += 2) { a += r[i]; b += r[i + 1]; o.push(a, b); } for (let i = 0, n = o.length; i < n; i += 2) { const x = o[i], y = o[i + 1], u = o[(i + 2) % n], v = o[(i + 3) % n]; for (let k = Math.floor((Math.min(y, v) - 11) / 80); k <= Math.floor((Math.max(y, v) + 11) / 80); k++) (Q[k + 9] || (Q[k + 9] = [])).push([x, y, u, v]); } }
+  const edge = (a, c) => a === c && (a <= 0 || a >= TS * 10);
+  for (let i = 0; i < T.length; i += 4) {
+    if (T[i + 3]) continue; const x = T[i], y = T[i + 1], L = Q[Math.floor(y / 80) + 9]; if (!L) continue; let q = 121, px = 0, py = 0, ex = 0, ey = 0, inn = false;
+    for (const [a, b, c, d] of L) {
+      if (b > y !== d > y && x < (c - a) * (y - b) / (d - b) + a) inn = !inn; if (edge(a, c) || edge(b, d)) continue;
+      const dx = c - a, dy = d - b, l = dx * dx + dy * dy; if (!l) continue; const k = Math.max(0, Math.min(1, ((x - a) * dx + (y - b) * dy) / l)), ox = a + dx * k, oy = b + dy * k, w = (x - ox) ** 2 + (y - oy) ** 2; if (w < q) { q = w; px = ox; py = oy; ex = dx; ey = dy; }
+    }
+    if (q >= 121) continue; let vx = x - px, vy = y - py, h = Math.hypot(vx, vy); if (h < .5) { const m = Math.hypot(ex, ey); vx = -ey / m; vy = ex / m; if (inn) { vx = -vx; vy = -vy; } } else { vx /= h; vy /= h; if (inn) { vx = -vx; vy = -vy; } }
+    T[i] = px + vx * 11; T[i + 1] = py + vy * 11;
+  }
 }
 // Trees that stand in a park or on grass get type 3: the same tree, but no stone pit around the trunk.
 function lawn(t, T) {
