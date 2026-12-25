@@ -220,7 +220,7 @@ export function treeMaterial(far, fine = false) {
         if(vLeaf>.5){float l=n3(vL*${far ? '.9' : '3.4'})*.6+n3(vL*${far ? '2.' : '9.'})*.4;${far ? '' : 'if(l<.40&&vD<130.)discard;'}${far && fine ? `
           float px=length(fwidth(vL)),a0=1.-smoothstep(.35,1.2,px*.7),a1=1.-smoothstep(.3,1.,px*1.7),a2=1.-smoothstep(.3,1.,px*4.6);
           if(a0>.01){float lf=mix(.5,n3(vL*.7+7.),a0)*.44+(a1>.01?mix(.5,n3(vL*1.7),a1):.5)*.34+(a2>.01?mix(.5,n3(vL*4.6),a2):.5)*.22,rim=1.-abs(dot(normalize(vNormal),normalize(vViewPosition)));leafH=lf*a0*1.6;
-            if(smoothstep(.34,1.,rim)*a0>lf*1.3-.06)discard;l=mix(l,l*.4+lf*.6,a0);diffuseColor.rgb*=mix(1.,smoothstep(.2,.68,lf)*.95+.34,a0);}` : ''}diffuseColor.rgb*=.58+l*.95;${far ? 'if(season<1.5||vTr.y>.5)diffuseColor.rgb*=mix(vec3(.58,.68,.60),vec3(.86,.85,.58),vTr.x);' : ''}
+            if(smoothstep(.34,1.,rim)*a0>lf*1.3-.06)discard;l=mix(l,l*.4+lf*.6,a0);diffuseColor.rgb*=mix(1.,smoothstep(.2,.68,lf)*.95+.34,a0);}` : ''}diffuseColor.rgb*=.58+l*.95;${far ? 'if(season<1.5||vTr.y>.5)diffuseColor.rgb*=mix(vec3(.64,.71,.58),vec3(.94,.90,.58),vTr.x);' : ''}
           if(season>1.5&&vTr.y<.5){float g=dot(diffuseColor.rgb,vec3(.3,.6,.1));if(season<2.5){vec3 k=vTr.x<.35?vec3(1.9,.62,.18):vTr.x<.7?vec3(2.1,1.2,.22):vTr.x<.86?vec3(1.5,.42,.2):vec3(1.1,1.05,.5);diffuseColor.rgb=g*k*1.15;}
             else{if(l<.53)discard;diffuseColor.rgb=mix(vec3(.13,.11,.092),vec3(.62,.65,.69),snow*smoothstep(.45,.9,vL.y*0.+l));}}
           else if(snow>0.)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.75,.79,.84),snow*smoothstep(.48,.62,l)*.8);}`);

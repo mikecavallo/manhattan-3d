@@ -145,16 +145,20 @@ footer{background:var(--blk);color:#b9bdc1;padding-block:44px;font-size:15px}foo
   </div><p style="margin-top:20px">Spot a mistake? Every building file has a link to report it.</p></div>
 </div></section>
 
-<section class="nums" style="padding-block:clamp(44px,6vw,84px)"><div class="w"><h2>Go stand at a window</h2><p style="max-width:38em;margin:0 0 22px">It loads in the browser on a computer or a phone. A computer with a graphics card gets the best picture.</p><div class="row"><a class="btn" href="./">Open the map</a><a class="btn alt" href="https://github.com/mikecavallo/manhattan-3d/issues/new?title=Question%20about%20Manhattan%20in%203D">Ask about using it</a></div></div></section>
+<section class="nums" style="padding-block:clamp(44px,6vw,84px)"><div class="w"><h2>Go stand at a window</h2><p style="max-width:38em;margin:0 0 22px">It loads in the browser on a computer or a phone. A computer with a graphics card gets the best picture.</p><div class="row"><a class="btn" href="./">Open the map</a><a class="btn alt" id="ask" href="https://github.com/mikecavallo/manhattan-3d/issues/new?title=Question%20about%20Manhattan%20in%203D">Ask about using it</a></div></div></section>
 
 <footer><div class="w">
-  <p>Built from NYC Open Data, the Department of Finance, HPD, DOB, the Rent Guidelines Board, New York State licenses, the USGS, the MTA, Overture Maps and © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Neighborhood asking rents by StreetEasy. <a href="https://github.com/mikecavallo/manhattan-3d#sources-and-licenses">Every source and its terms</a>.</p>
+  <p>Built from NYC Open Data, the Department of Finance, HPD, DOB, the Rent Guidelines Board, New York State licenses, the USGS, the MTA, Overture Maps and © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. <span class="asking">Neighborhood asking rents by StreetEasy.</span> <a href="https://github.com/mikecavallo/manhattan-3d#sources-and-licenses">Every source and its terms</a>.</p>
   <p>Shop names and logos belong to their owners and appear only on the stores they belong to. None of these companies, and no city agency, is involved in or endorses this project. The ads in Times Square are invented. Nothing here is an appraisal, legal advice or a tenant screening report.</p>
 </div></footer>
 <script>
 { const v = document.getElementById('film'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
   if (!calm) { v.preload = 'auto'; v.play().catch(() => { v.controls = true; }); } else v.controls = true;
   document.getElementById('load').onclick = () => { const f = document.createElement('iframe'); f.src = './?embed=1#at=m~-1500~-5550~2800~1.02~0.092'; f.title = 'Manhattan in 3D'; f.allow = 'fullscreen'; document.getElementById('emb').replaceChildren(f); }; }
+</script>
+<script type="module">
+import { CONTACT, ASKING_RENTS } from './config.js';
+if (CONTACT) document.getElementById('ask').href = 'mailto:' + CONTACT + '?subject=' + encodeURIComponent('Manhattan in 3D'); if (!ASKING_RENTS) document.querySelectorAll('.asking').forEach(e => e.remove());
 </script>
 </body>
 </html>

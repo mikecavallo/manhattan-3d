@@ -202,7 +202,9 @@ worker.js        turns packed footprints into meshes, off the main thread
 facade.js        the wall shader: windows, rooms, brick, stone, glass, metal
 materials.js     storefronts, signs, water, ground, sky
 details.js       stoops, fire escapes, lobby doors, canopies
+config.js        two switches: a contact email, and StreetEasy's asking rents on or off
 landmarks.js     per-building overrides, keyed by the city's building number (BIN)
+towers.js        the same for well-known office and apartment towers: facades only, drawn by hand
 monuments.js     hand-built landmark geometry
 kit.js           modeling helpers for monuments.js
 times.js         Times Square screens, ads and tickers

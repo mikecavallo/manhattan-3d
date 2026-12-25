@@ -12,12 +12,24 @@ HAND={'1 Wall Street Building':(2,0xd8cfbd),'Chanin Building':(0,0xb99a74),'Bank
 '60 Walker Street':(0,0xa58260),'Beekman Tower':(0,0xa9764f),'Bayard-Condict Building':(2,0xe2dac8),'United States Rubber Company Building':(2,0xdcd3c2),'West 59th Street Generating Station':(0,0xb07a56),
 "Y.M.C.A. (Young Men's Christian Association)":(0,0xa07a58),'Beaux Arts':(0,0xcbb692),'The St. Urban':(2,0xcfc4ae),'Old New York Evening Post Building':(2,0xd4cab7),'St. James Building':(0,0xb07358),
 '212 5th Avenue':(2,0xd9cfbc),'Goelet Building':(2,0xd5d0c4),'737 Park Avenue':(2,0xd3c9b5),'Prince George Hotel Annex':(0,0xa86a52),'2 Washington Street':(0,0xa56a4c)}
+# 3. Well-known buildings whose skin the records get wrong, by city building number: style, color (styles are listed in pack.py)
+KNOWN={1038909:(5,0x4a3f34),1085969:(5,0x2a2d31),1035071:(5,0x2e2b28),1035481:(5,0x43382c),1071414:(5,0x26282b),1087769:(5,0x55524b),1016749:(5,0x2f2c29),1038577:(5,0x2b2d30),1014387:(5,0x3d3f42),1035462:(5,0x4b4036),
+1038758:(5,0x7f9fa0),1038757:(5,0x7f9fa0),1036505:(5,0x93a6ae),1076193:(5,0x7f97a0),1087119:(5,0x86a09c),1090617:(5,0x86a09c),1000874:(5,0x7d9898),1083869:(5,0x5d7b76),1076844:(5,0x557884),1086135:(5,0x737f86),1076205:(5,0x97a3a9),
+1088565:(5,0x6f8fab),1090832:(6,0x8fa5b0),1035383:(5,0x8a9499),1076203:(4,0xb98e6e),1084455:(4,0xb47c4e),1023157:(4,0xc9a892),1077862:(2,0xd9cdb4),1089428:(2,0xd8cfbc),1090526:(2,0xdcd2bd),1087510:(2,0xdfd6c2),1087839:(2,0xdfd6c2),
+1030358:(2,0xd4cab8),1091575:(2,0x55504b),1040809:(0,0xd9ccb2),1028618:(0,0xcdb48f),1076225:(0,0xc9a67c),1031607:(0,0xcbb592),1031141:(0,0xc8ab86),1028242:(0,0xb9a78c),1023449:(9,0xad7a52),1024903:(2,0x7d5f4a),1079000:(2,0xcbc3b2),
+1041666:(2,0x5b5c5e),1084456:(7,0x5a3a2a),1008626:(7,0xa8583c),1086510:(5,0x8396a8),1084820:(2,0xc9c4b6),1042714:(2,0xa4604a),1000005:(4,0x9d978c),1089237:(4,0x8a5a42),1090718:(4,0x8a5a42)}
+KNOWN[1087537]=(4,0x8a4a38)
+PIECES={'262 5th Avenue':(6,0x8fa3ac),'3 Park Avenue':(4,0x8a4a38)}   # parts of a tower that carry no number of their own
 hx=lambda c:colorsys.rgb_to_hsv((c>>16)/255,(c>>8&255)/255,(c&255)/255)
 n=collections.Counter()
 for f in glob.glob(REPO+'/data/b/*.json'):
     d=json.loads(open(f).read());hit=0
     for k,t in d.items():
         for i,r in enumerate(t.get('b',[])):
+            w=KNOWN.get(r[0]) or (not r[0] and r[7]>600 and PIECES.get(r[2]))
+            if w:
+                if (r[9],r[10])!=w:r[9],r[10]=w;n['known']+=1;hit+=1
+                continue
             c=r[10];num=isinstance(c,int) and c>0;q=(r[0] or i*7919)*2654435761%2**32
             if r[9] in(5,6) and 0<r[4]<1945:
                 h,s,v=hx(c) if num else (0,0,1)

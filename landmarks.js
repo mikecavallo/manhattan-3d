@@ -3,6 +3,7 @@
 // `f` lists facade types. A type with `from` takes over above that height (metres); `pick` chooses a type per wall.
 // Geometry that boxes cannot describe (crowns, domes, porticos, statues) lives in monuments.js under the same number.
 
+import { TOWERS, PIECE } from './towers.js';
 const STONE = 3, OLD = 1, BRICK = 0, ROCK = 2, CAST = 4, METAL = 5;
 // kind: 0 separate windows, 1 windows and spandrels in one tall recess, 2 triangles, 3 ripples, 4 ceramic rods, 5 ribs, 9 no windows
 // trim: 0 plain, 1 sills, 2 stone courses, 3 both, 4 double-hung sashes
@@ -73,7 +74,8 @@ export const LM = {
   1090391: { n: 'Vessel', f: [{ kind: 9, c: 0x9a5a38 }], open: 1 },
   1088400: { n: 'Washington Square Arch', f: [{ glow: 0xb59c78, glowAt: 1, kind: 9, c: 0xcfc8b7 }], open: 1 }
 };
-export const lmOf = r => LM[r[0] || (r[1] === 'Apple Fifth Avenue' ? -1 : 0)];
+for (const k in TOWERS) LM[k] = LM[k] || { ...TOWERS[k], plain: 1 };
+export const lmOf = r => LM[r[0] || (r[1] === 'Apple Fifth Avenue' ? -1 : PIECE[r[2]] || 0)];
 // The city sometimes records a tower's podium as its height; the 3D survey knows better.
 export const fixUp = b => { for (const r of b) { if (r[19] > r[7] * 1.7 && r[19] - r[7] > 300) r[7] = r[19]; const l = lmOf(r); if (l && l.fix) { if (l.fix.h) { r[7] = l.fix.h * 10; r[19] = Math.max(r[19], r[7]); } if (l.fix.fl) r[5] = l.fix.fl; if (l.fix.yr) r[4] = l.fix.yr; } } };
 

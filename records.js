@@ -1,4 +1,5 @@
 // City records for the building card: rent, owner, price, upkeep. Data comes from tools/facts.py, one file per 3 x 3 tiles, loaded when a card opens.
+import { ASKING_RENTS } from './config.js';
 const got = new Map(); let meta = null;
 const J = p => fetch('data/' + p).then(r => { if (!r.ok) throw Error(p + ' ' + r.status); return r.json(); });
 export async function record(tile, bin) {
@@ -15,7 +16,7 @@ const row = (a, v, n) => `<div><dt>${a}</dt><dd>${v}${n ? `<small>${n}</small>` 
 export function rentPane(r, m) {
   if (!r.a) return ''; const L = [], q = m.ask[r.a]; let h = '';
   if (r.o === 'NYC Housing Authority') return rows([row('Public housing', 'Rent is set by income', 'Apartments go through the NYC Housing Authority waiting list.')]) + upkeep(r, m);
-  if (q) h = `<h3>Asking rents in ${esc(r.a.replace('/PCV', ' and Peter Cooper Village'))}</h3><dl class="beds">${['Studio', '1 bed', '2 bed', '3+ bed'].map((b, i) => `<div><dt>${b}</dt><dd>${q[i] ? usd(q[i]) : 'n/a'}</dd></div>`).join('')}</dl><p class="fine">Neighborhood median, ${when(m.month)}, from <a href="https://streeteasy.com/blog/data-dashboard/" target="_blank" rel="noopener">StreetEasy</a>. Not a quote for this building.</p>`;
+  if (q && ASKING_RENTS) h = `<h3>Asking rents in ${esc(r.a.replace('/PCV', ' and Peter Cooper Village'))}</h3><dl class="beds">${['Studio', '1 bed', '2 bed', '3+ bed'].map((b, i) => `<div><dt>${b}</dt><dd>${q[i] ? usd(q[i]) : 'n/a'}</dd></div>`).join('')}</dl><p class="fine">Neighborhood median, ${when(m.month)}, from <a href="https://streeteasy.com/blog/data-dashboard/" target="_blank" rel="noopener">StreetEasy</a>. Not a quote for this building.</p>`;
   if (r.e) { const f = v => usd(Math.round(v / 50) * 50); L.push(row('Tenants here pay, on average', `${f(r.e / (1 + m.err))} to ${f(r.e * (1 + m.err))} a month`, 'Our estimate from city income and tax records. It counts long-time tenants, so an empty apartment usually asks more.')); }
   else if (r.k === 'condo') L.push(row('Renting here', 'From each apartment’s owner', 'This is a condominium.')); else if (r.k === 'coop') L.push(row('Renting here', 'Sublets only', 'This is a co-op. The board usually has to approve you.'));
   if (r.k !== 'condo' && r.k !== 'coop' || r.r) L.push(row('Rent stabilized', r.r ? 'Yes, at least some homes' : 'Not on the state list', r.r ? 'On the state’s 2024 list. Ask which apartments.' : ''));
