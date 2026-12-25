@@ -136,7 +136,7 @@ This is the part worth reading before you trust a detail.
 
 **Measured.** Building footprints, heights and most roof shapes. Streets, sidewalks, parks, shoreline, terrain, bridges, subway entrances, hydrants, trees. Rooftops use 2024 aerial photos.
 
-**Listed.** Shop names and places, from OpenStreetMap, city restaurant inspections and Overture Maps, downloaded in December 2026. Shops open and close every week. Some will be wrong, missing, or one door off.
+**Listed.** Shop names and places, from OpenStreetMap, city restaurant inspections and Overture Maps, downloaded in December 2026. Shops open and close every week. Some will be wrong, missing, or one door off. Checked in December 2026: 94% of restaurants the city has inspected appear in the right building, and 84% of buildings with an occupied storefront in the city's 2025 storefront registry show at least one shop. By count, the map has names for at most 75% of those storefronts. It also still shows a shop in about half of the 499 buildings whose storefronts were all reported empty.
 
 **Built by hand.** The landmarks. Main dimensions follow the survey or published figures. Statues and small ornament are simplified.
 
