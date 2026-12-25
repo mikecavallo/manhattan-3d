@@ -476,12 +476,23 @@ function offset(l, d) { // shifted copy of a delta-coded line
   P.forEach((p, i) => { const q = P[Math.max(0, i - 1)], s = P[Math.min(P.length - 1, i + 1)], dx = s[0] - q[0], dy = s[1] - q[1], L = Math.hypot(dx, dy) || 1, X = p[0] - dy / L * d * 10, Y = p[1] + dx / L * d * 10; o.push(X - px, Y - py); px = X; py = Y; });
   return o;
 }
+// Streets with no lane count on record get one from the surveyed curbs: take off a parking lane each side, divide by a lane.
+function lanes(t, l) {
+  const E = t.edges || (t.edges = (() => { const o = []; for (const poly of t.l.road || []) for (const r of poly) { const P = []; let a = r[0], b = r[1]; P.push([a, b]); for (let i = 2; i < r.length; i += 2) { a += r[i]; b += r[i + 1]; P.push([a, b]); } for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length], T = TS * 10; if ((p[0] <= 0 && q[0] <= 0) || (p[0] >= T && q[0] >= T) || (p[1] <= 0 && q[1] <= 0) || (p[1] >= T && q[1] >= T)) continue; o.push([p[0] / 10, p[1] / 10, q[0] / 10, q[1] / 10]); } } return o; })());
+  const W = []; let a = l[4] / 10, b = l[5] / 10; for (let i = 6; i < l.length; i += 2) {
+    const dx = l[i] / 10, dy = l[i + 1] / 10, D = Math.hypot(dx, dy), nx = -dy / D, ny = dx / D; if (D > 8) for (let k = Math.min(3, D / 16 | 0) + 1, j = 1; j <= k; j++) {
+      const X = a + dx * j / (k + 1), Y = b + dy * j / (k + 1); let u = 99, v = 99;
+      for (const e of E) { const ex = e[2] - e[0], ey = e[3] - e[1], c = nx * ey - ny * ex; if (Math.abs(c) < 1e-6) continue; const s = ((e[0] - X) * ny - (e[1] - Y) * nx) / -c; if (s < 0 || s > 1) continue; const h = ((e[0] - X) * ey - (e[1] - Y) * ex) / c; if (h > 0) u = Math.min(u, h); else v = Math.min(v, -h); }
+      if (u < 16 && v < 16) W.push([u + v, (u - v) / 2]);
+    } a += dx; b += dy; }
+  if (!W.length) return [1, 0]; W.sort((p, q) => p[0] - q[0]); const [w, c] = W[W.length >> 1], n = l[3] ? Math.round((w - 4.9) / 3.25) : w < 9.5 ? 1 : 2 * Math.max(1, Math.round((w - 4.9) / 6.5)); return [Math.max(1, Math.min(n, 6)), Math.abs(c) < 4 ? c : 0];
+}
 function marks(x, t, L, line, P) {
   P = P || { w: 'rgba(236,234,226,.85)', y: '#d8a92c', road: COL.road, z: 'rgba(232,230,222,.9)' }; x.lineCap = 'butt'; if (P.mask) x.globalCompositeOperation = 'lighter';
   const cross = []; for (const l of L) if (l[0] === 3) { let X = l[4], Y = l[5]; for (let i = 6; i < l.length; i += 2) { X += l[i] / 2; Y += l[i + 1] / 2; } cross.push([X / 10, Y / 10]); }
-  for (const l of L) {
+  for (let l of L) {
     if (l[0] !== 4) continue;
-    const n = l[2], ow = l[3];
+    let n = l[2]; const ow = l[3]; if (!n) { const g = t.guess || (t.guess = new Map()); if (!g.has(l)) g.set(l, lanes(t, l)); const q = g.get(l); n = q[0]; if (n > 1 && q[1]) l = offset(l, q[1]); }
     if (ow) { for (let i = 1; i < n; i++) line(offset(l, (i - n / 2) * 3.2), .13, P.w, [3, 9]); }
     else if (n > 1) { for (const s of [-.14, .14]) line(offset(l, s), .11, P.y); const h = n >> 1; for (let i = 1; i < h; i++) for (const s of [-1, 1]) line(offset(l, s * i * 3.2), .13, P.w, [3, 9]); }
   }

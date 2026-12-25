@@ -82,7 +82,13 @@ export function buildingMaterial() {
           float tall=smoothstep(60.,95.,vD2.w);
           float g=.86+.2*vn(vWp.xz*.7)+.08*vn(vWp.xz*3.1);
           rc=mix(rc,vec3(.30,.295,.285),max(tall,.25));
-          if(roofOn>.5&&ru.x>0.&&ru.x<1.&&ru.y>0.&&ru.y<1.){vec3 ph=texture2D(tRoof,ru).rgb;rc=mix(ph,rc*g,tall);}else rc*=g;
+          if(roofOn>.5&&ru.x>0.&&ru.x<1.&&ru.y>0.&&ru.y<1.){vec3 ph=texture2D(tRoof,ru).rgb;
+            float rn=1.-smoothstep(150.,420.,length(vWp-cameraPosition));if(rn>0.){ // near: the photo is half a meter a pixel and has the day's shadows in it. Keep its tone, drop the blue shadows, and turn its soft blotches into stains with an edge
+              vec3 lo=texture2D(tRoof,ru,3.2).rgb,W=vec3(.3,.6,.1);float sh=smoothstep(-.02,.14,(lo.b-lo.r)/(lo.b+lo.r+.02)),d=(dot(ph,W)-dot(lo,W))/(dot(lo,W)+.06)*(1.-sh);
+              vec3 nc=mix(lo,rc,.4+.5*sh);nc=mix(dot(nc,W)*vec3(1.05,1.,.93),nc,.55);
+              float px=fwidth(vWp.x)+fwidth(vWp.z),e=d+((vn(vWp.xz*2.1)-.5)*.5+(vn(vWp.xz*6.7)-.5)*.3*clamp(1.4-px*7.,0.,1.)+(vn(vWp.xz*17.)-.5)*.2*clamp(1.4-px*18.,0.,1.))*.34;
+              nc*=1.+clamp(abs(d)*.8,.02,.20)*clamp(e/(.05+px*.3),-1.,1.);ph=mix(ph,nc,rn);}
+            rc=mix(ph,rc*g,tall);}else rc*=g;
           float rd2=length(vWp-cameraPosition);if(rd2<260.){float rk=1.-smoothstep(90.,260.,rd2);vec2 rq=mat2(.8746,-.4848,.4848,.8746)*vWp.xz;float se=abs(fract(rq.x/.98)-.5),pw=fwidth(vWp.x)+fwidth(vWp.z);   // the photo is soft up close: add roofing felt, its seams and grit, each only while a pixel can hold it
             rc*=1.+rk*((vn(vWp.xz*9.)-.5)*.22*clamp(1.3-pw*10.,0.,1.)+(vn(vWp.xz*31.)-.5)*.22*clamp(1.3-pw*34.,0.,1.)+(vn(vWp.xz*.9)-.5)*.16)-rk*.16*smoothstep(.485-pw,.5,se)*clamp(1.2-pw*8.,0.,1.);}
           diffuseColor.rgb=rc;fRough=.93;

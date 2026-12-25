@@ -685,7 +685,7 @@ function toGoal() { // once the city is in
   if (g.b && !g.window && !g.view) { const w = byBin(...g.b.split('.')); if (w) show(...w); }
   if (g.layer) { const [id, a, b] = g.layer.split('.'); lay.setLayer(id, a ? [a / 1000, b / 1000] : 0); } if (g.owner) lay.setOwner(+g.owner); if (g.list) lay.addList(g.list.split('~').map(s => s.split('.')).filter(s => s.length === 2 && +s[1]).map(s => [s[0], +s[1]]).slice(0, 12));
 }
-addEventListener('hashchange', () => { readLink(); toGoal(); });
+addEventListener('hashchange', () => { if (/[#&]at=/.test(location.hash)) { if (win) stopWin(); if (/[#&]at=m/.test(location.hash) && rig.mode === 'street') toMap(true); } readLink(); toGoal(); });
 async function byAddress(q, floor) { // #view=200 East 62nd Street&floor=14 : a listing site can build this from its own addresses
   let r = null, w = null; try { const [m, d] = await Promise.all([import('./address.js'), J('search.json')]); r = m.finder(d.b)(q); } catch { return say('The directory did not load. Check your connection and try again.'); }
   if (r) { w = byBin(Math.floor(r.b[2] / TS) + '_' + Math.floor(r.b[3] / TS), r.b[5]); if (!w) for (const k of tiles.keys()) if (w = byBin(k, r.b[5])) break; }
