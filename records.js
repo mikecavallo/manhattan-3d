@@ -1,10 +1,11 @@
-// City records for the building card: rent, owner, price, upkeep. Data comes from tools/facts.py, one small file per tile, loaded when a card opens.
+// City records for the building card: rent, owner, price, upkeep. Data comes from tools/facts.py, one file per 3 x 3 tiles, loaded when a card opens.
 const got = new Map(); let meta = null;
 const J = p => fetch('data/' + p).then(r => { if (!r.ok) throw Error(p + ' ' + r.status); return r.json(); });
 export async function record(tile, bin) {
-  meta ||= J('facts.json').catch(e => { meta = null; throw e; }); const m = await meta; if (!m.tiles.includes(tile)) return null;
-  if (!got.has(tile)) { const p = J('f/' + tile + '.json'); got.set(tile, p); p.catch(() => got.delete(tile)); }
-  const r = (await got.get(tile))[bin]; return r ? [r, m] : null;
+  const f = tile.split('_').map(v => Math.floor(v / 3)).join('_');
+  meta ||= J('facts.json').catch(e => { meta = null; throw e; }); const m = await meta; if (!m.files.includes(f)) return null;
+  if (!got.has(f)) { const p = J('f/' + f + '.json'); got.set(f, p); p.catch(() => got.delete(f)); }
+  const r = (await got.get(f))[bin]; return r ? [r, m] : null;
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const usd = v => '$' + Math.round(v).toLocaleString('en-US'), big = v => v >= 1e9 ? '$' + (v / 1e9).toFixed(2) + ' billion' : v >= 1e7 ? '$' + (v / 1e6).toFixed(1) + ' million' : usd(v), sqft = v => Math.round(v).toLocaleString('en-US') + ' sq ft';

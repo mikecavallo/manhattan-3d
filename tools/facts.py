@@ -1,4 +1,4 @@
-"""Per-building records for the card: owner, last sale, value, tax, zoning, rents and upkeep. Writes ../data/f/<tile>.json.
+"""Per-building records for the card: owner, last sale, value, tax, zoning, rents and upkeep. Writes ../data/f/<group>.json, one per 3 x 3 tiles.
 Usage: python3 facts.py get   (download, about 1.5 GB)   then   python3 facts.py
 Both use $MANHATTAN_WORK/facts. Needs pdftotext. Independent of the 3D build: run it on its own to refresh the records."""
 import csv,glob,json,collections,re,os,sys,io,zipfile,datetime,subprocess,time,urllib.request,urllib.parse,concurrent.futures as cf
@@ -264,8 +264,10 @@ def main():
                 if b in ES:o['es']=ES[b]
                 T[t][b]=o;n+=1
     os.makedirs(OUT+'f',exist_ok=True);[os.remove(f) for f in glob.glob(OUT+'f/*.json')]
-    for t,o in T.items():json.dump(o,open(OUT+f'f/{t}.json','w'),separators=(',',':'),ensure_ascii=False)
-    json.dump({'ask':A,'month':mon,'err':round(err,2),'tiles':sorted(T),'made':now,'since':since[:4],'tax':TAXYEAR},open(OUT+'facts.json','w'),separators=(',',':'))
-    print('buildings with records',n,'tiles',len(T),'MB',round(sum(os.path.getsize(f) for f in glob.glob(OUT+'f/*'))/1e6,1))
+    grp=collections.defaultdict(dict)
+    for t,o in T.items():i,j=map(int,t.split('_'));grp[f'{i//3}_{j//3}'].update(o)
+    for f,o in grp.items():json.dump(o,open(OUT+f'f/{f}.json','w'),separators=(',',':'),ensure_ascii=False)
+    json.dump({'ask':A,'month':mon,'err':round(err,2),'files':sorted(grp),'made':now,'since':since[:4],'tax':TAXYEAR},open(OUT+'facts.json','w'),separators=(',',':'))
+    print('buildings with records',n,'files',len(grp),'MB',round(sum(os.path.getsize(f) for f in glob.glob(OUT+'f/*'))/1e6,1))
     V=[o for t in T.values() for o in t.values()];print({k:sum(k in o for o in V) for k in 'o s u v z n nb w a r e c h bb lt p fs es'.split()})
 if __name__=='__main__':fetch() if sys.argv[1:]==['get'] else main()
