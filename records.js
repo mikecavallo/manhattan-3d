@@ -37,8 +37,10 @@ export function ownPane(r, m) {
   if (r.nb) h += `<p class="fine">Price, tax and zoning cover all ${r.nb} buildings on this lot.</p>`;
   const l = String(r.l); return h + `<p class="fine"><a href="https://a836-acris.nyc.gov/bblsearch/bblsearch.asp?borough=1&amp;block=${+l.slice(1, 6)}&amp;lot=${+l.slice(6)}" target="_blank" rel="noopener">See the deeds and mortgages</a> in the city register.</p>`;
 }
-export function worksPane(r) {
-  const L = [], g = s => s >= 85 ? 'A' : s >= 70 ? 'B' : s >= 55 ? 'C' : 'D';
-  if (r.p) L.push(row('Work permits active', r.p[0] === 1 ? 'One kind of work' : r.p[0] + ' kinds of work', r.p[1] ? 'Includes a sidewalk shed.' : '')); if (r.fs !== undefined) L.push(row('Facade inspection', ['Safe', 'Safe, repairs due', 'Unsafe'][r.fs]));
+export function worksPane(r, shed) { // shed: [first, last] month of the permits, as 201903
+  const L = [], my = v => MO[v % 100 - 1] + ' ' + Math.floor(v / 100), g = s => s >= 85 ? 'A' : s >= 70 ? 'B' : s >= 55 ? 'C' : 'D';
+  if (r.nb && r.n > 1) L.push(row('Homes on the lot', r.n.toLocaleString('en-US'), `Counted across its ${r.nb} buildings together.`));
+  if (shed) { const n = new Date(), y = (n.getFullYear() * 12 + n.getMonth() - Math.floor(shed[0] / 100) * 12 - shed[0] % 100 + 1) / 12; L.push(row('Sidewalk shed', y < 1 ? 'Up since ' + my(shed[0]) : `Up ${y < 1.95 ? 'over a year' : 'about ' + Math.round(y) + ' years'}`, (y < 1 ? 'Going by its permits' : 'Going by permits since ' + my(shed[0])) + '. The current one runs to ' + my(shed[1]) + '.')); }
+  if (r.p) L.push(row('Work permits active', r.p[0] === 1 ? 'One kind of work' : r.p[0] + ' kinds of work', r.p[1] && !shed ? 'Includes a sidewalk shed.' : '')); if (r.fs !== undefined) L.push(row('Facade inspection', ['Safe', 'Safe, repairs due', 'Unsafe'][r.fs]));
   if (r.es) L.push(row('Energy', r.es + ' of 100', 'Grade ' + g(r.es) + ' on the city’s scale')); if (r.w) L.push(row('Flood zone', 'Yes', 'On the federal flood map.')); return L.length ? rows(L) : '';
 }

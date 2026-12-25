@@ -226,18 +226,73 @@ export function treeMaterial(far) {
 // Brand artwork: one sheet of 408x102 signs, ten to a row, then 160x160 hanging signs, twenty-five to a row (tools/logos).
 export const LOGO = { sheet: { value: null }, size: { value: new THREE.Vector3(2048, 6484, 5202) } };
 const LOGOF = `uniform sampler2D tLogo;uniform vec3 logoS;vec3 cellAt(vec2 o,vec2 d,vec2 q,float px){vec2 p=o+vec2(clamp(q.x,.006,.994)*d.x,(1.-clamp(q.y,.012,.988))*d.y);return textureLod(tLogo,vec2(p.x/logoS.x,1.-p.y/logoS.y),clamp(log2(max(px,1e-3)),0.,3.)).rgb;}`;
+// What you see through a shop window: a room as wide as the shop with shelves, tables, racks or washers by trade.
+// Traced per pixel from the eye, so it slides past as you walk. The rooms are made up; only the trade is real.
+const SHOP = `
+float H1(float n){return fract(sin(n*12.9898+4.1)*43758.5453);}
+float bx(vec2 p,vec2 c,vec2 h,float e){vec2 q=abs(p-c)-h;return 1.-smoothstep(-e,e,max(q.x,q.y));}
+float cap(vec2 p,vec2 a,vec2 b,float r,float e){vec2 q=p-a,k=b-a;return 1.-smoothstep(-e,e,length(q-k*clamp(dot(q,k)/dot(k,k),0.,1.))-r);}
+vec3 goods(float n,float sat){float h=H1(n);vec3 c=h<.32?vec3(.80,.78,.73):h<.46?vec3(.60,.10,.08):h<.60?vec3(.10,.22,.48):h<.72?vec3(.80,.57,.13):h<.83?vec3(.15,.36,.19):h<.93?vec3(.34,.21,.12):vec3(.80,.42,.38);return mix(vec3(dot(c,vec3(.33))),c,sat)*(.55+.5*H1(n+7.));}
+vec3 shelf(vec2 q,float top,float row,float s,float e){ // rows of stock, blurred to an average when too small to see
+  if(q.y>top)return vec3(-1.);float r=floor(q.y/row),f=fract(q.y/row)*row,cw=.11+.17*H1(r*3.1+s*17.);float c=floor(q.x/cw),h=(.45+.5*H1(c*1.7+r*9.+s*5.))*row;
+  float block=floor(c/(3.+floor(4.*H1(r+s*3.))));vec3 g=goods(block+r*13.+s*31.,.62);
+  g*=mix(1.,.55,smoothstep(.40,.5,abs(fract(q.x/cw)-.5)));g=mix(g,vec3(.85,.84,.8),.55*step(.35,f/h)*step(f/h,.62)*step(.5,H1(block*3.+r)));vec3 k=mix(vec3(.07),g,1.-smoothstep(h-e,h+e,f));k=mix(k,vec3(.62,.60,.56),1.-smoothstep(.022,.024+e,f));
+  return mix(k,vec3(.26,.235,.21),smoothstep(.035,.14,e));}
+vec3 shopIn(vec2 p,vec3 d,float w,float ct,float sd,vec3 tint,float e){
+  float D=mix(4.5,8.5,H1(sd*91.)),T=2.92;d.z=min(d.z,-.03);d.x=abs(d.x)<1e-3?1e-3:d.x;d.y=abs(d.y)<1e-3?1e-3:d.y;
+  float tx=((d.x>0.?w:0.)-p.x)/d.x,ty=((d.y>0.?T:0.)-p.y)/d.y,tz=-D/d.z,t=min(tx,min(ty,tz));vec3 h=vec3(p,0.)+d*t;e*=1.+t*.5;
+  float warm=ct<.5?.15:ct<1.5?.9:ct<2.5?.5:.1,r1=H1(sd*37.),r2=H1(sd*53.);
+  vec3 wall=ct>.5&&ct<1.5?mix(vec3(.20,.12,.08),vec3(.55,.47,.36),step(.45,r1)):mix(vec3(.62,.60,.56),vec3(.70,.70,.69),r1),lamp=mix(vec3(1.,.98,.94),vec3(1.,.80,.56),warm),c;
+  if(t==ty){
+    if(d.y>0.){c=mix(vec3(.50),vec3(.10,.095,.09),step(.55,r2)*step(ct,2.5));vec2 g=ct<.5||ct>2.5?abs(fract(h.xz/vec2(1.9,1.6))-.5)*vec2(1.9,1.6)-vec2(.55,.13):vec2(length((fract(h.xz/vec2(1.3,1.5))-.5)*vec2(1.3,1.5))-.07);
+      c+=lamp*(ct<.5||ct>2.5?2.6:4.)*(1.-smoothstep(-e,e,max(g.x,g.y)));}
+    else{float wd=step(.4,r2);vec2 g=wd>.5?h.zx/vec2(1.4,.14):h.xz/.45;float o=wd>.5?floor(g.y)*.37:0.;vec2 id=floor(g+vec2(o,0.));c=wd>.5?vec3(.30,.19,.11)*(.75+.5*H1(id.x*7.+id.y)):vec3(.36,.35,.33)*(.9+.2*H1(id.x*3.+id.y));c*=.75;}
+  }else{
+    vec2 q=vec2(t==tz?h.x:-h.z,h.y);float side=t==tz?0.:1.;c=wall;
+    if(ct<.5){vec3 s=shelf(q+vec2(side*30.,0.),2.15,.36,sd+side*.3,e);if(s.x>=0.)c=s;else c=mix(c,tint,.5*step(2.3,q.y)*step(q.y,2.7));}
+    else if(ct<1.5){
+      if(side<.5){c=mix(c,tint*.5+.05,step(q.y,1.08));float bt=step(1.35,q.y)*step(q.y,2.25);if(bt>.5){vec3 s=shelf(q-vec2(0.,1.35),.9,.30,sd,e);c=mix(s*vec3(1.05,.85,.6),lamp*.5,.25);}c=mix(c,vec3(.30,.20,.13),bx(q,vec2(w*.5,1.09),vec2(w,.04),e));}
+      else{vec2 g=fract(q/vec2(1.5,3.)+vec2(sd,0.))*vec2(1.5,3.);float fr=bx(g,vec2(.75,1.65),vec2(.32,.40),e),im=bx(g,vec2(.75,1.65),vec2(.27,.35),e);c=mix(c,vec3(.05),fr);c=mix(c,goods(floor(q.x/1.5)+sd*9.,.5),im);c=mix(c*.55,c,step(1.,q.y));}
+    }else if(ct<2.5){float up=step(1.45,q.y),y0=up*1.25;float k=floor(q.x/.055),L=.62+.12*H1(floor(k/5.)+up*9.);vec3 g=goods(floor(k/6.)+up*40.+sd*21.,.4)*(.65+.5*H1(k));
+      float on=step(q.y,y0+1.05)*step(y0+1.05-L,q.y)*step(.12,fract(q.x/2.1+sd))*step(q.y,2.35);c=mix(c,mix(g,vec3(.20,.18,.17),smoothstep(.02,.09,e)),on);c=mix(c,vec3(.12),bx(q,vec2(q.x,y0+1.06),vec2(1.,.014),e)*step(q.y,2.4));}
+    else if(ct<3.5){float bk=1.-side;c=mix(c,mix(tint,vec3(.6),.25),bk*step(1.3,q.y)*step(q.y,2.35)*step(w*.2,q.x)*step(q.x,w*.8));c=mix(c,c*.6,step(q.y,.12));vec2 g=fract(q/vec2(1.9,3.)+vec2(sd,0.))*vec2(1.9,3.);c=mix(c,goods(floor(q.x/1.9)+sd*5.,.45)+.15,side*bx(g,vec2(.95,1.55),vec2(.38,.52),e));}
+    else{vec2 g=vec2(fract(q.x/.74)*.74-.37,q.y<.98?q.y-.5:q.y-1.48);if(q.y<1.96){c=vec3(.70,.71,.72)*mix(.45,1.,bx(g,vec2(0.),vec2(.345,.46),e));float a=length(g+vec2(0.,.04));c=mix(c,vec3(.42),1.-smoothstep(.235,.235+e,a));c=mix(c,mix(vec3(.05,.06,.07),goods(floor(q.x/.74)+sd,.4),.35),1.-smoothstep(.19,.19+e,a));}}
+    c*=.62+.38*smoothstep(0.,.35,min(q.x,side>.5?D-q.x:w-q.x));
+  }
+  float dep=-h.z;c*=1./(1.+dep*dep*.012);
+  // two standing layers in the room: one a few steps in, one right behind the glass
+  for(int i=0;i<2;i++){float z=i==0?2.5+r1:.75+.25*r2,tt=-z/d.z;if(tt>t)continue;vec2 q=p+d.xy*tt;if(q.y<0.)continue;float s=float(i)*3.+sd*19.,el=e;vec4 o=vec4(0.);
+    if(ct<.5){if(i==0){float cx=fract(q.x/2.9+r2)*2.9;if(cx<2.1&&q.y<1.45)o=vec4(shelf(q+vec2(9.,0.),1.45,.36,s,el),1.);}
+      else{float k=floor(q.x/.62),hh=.35+.55*H1(k+s);if(q.y<hh&&H1(k*3.+s)>.35){vec3 b=shelf(q+vec2(0.,.03),2.,.23,s+k,el);o=vec4(b*1.05,1.);}}}
+    else if(ct<1.5){float k=floor(q.x/1.55+r1),x=(fract(q.x/1.55+r1)-.5)*1.55;vec2 g=vec2(x,q.y);vec3 wd=mix(vec3(.36,.22,.12),vec3(.12,.09,.07),step(.5,r2));
+      float a=max(bx(g,vec2(0.,.74),vec2(.36,.022),el),max(bx(g,vec2(0.,.36),vec2(.025,.36),el),bx(g,vec2(0.,.015),vec2(.2,.015),el)));o=vec4(wd,a);
+      float ch=0.;for(float m=-1.;m<2.;m+=2.){ch=max(ch,max(bx(g,vec2(m*.58,.70),vec2(.016,.24),el),max(bx(g,vec2(m*.42,.45),vec2(.17,.018),el),max(bx(g,vec2(m*.57,.22),vec2(.013,.22),el),bx(g,vec2(m*.27,.22),vec2(.013,.22),el)))));}
+      o=mix(o,vec4(mix(tint*.6,vec3(.10,.08,.07),.5),1.),ch*(1.-a));o=mix(o,vec4(.62,.62,.60,1.),max(cap(g,vec2(-.12,.775),vec2(-.12,.84),.03,el),cap(g,vec2(.16,.77),vec2(.16,.79),.05,el)));
+      float ly=2.05+.12*H1(k);o=mix(o,vec4(.05,.05,.05,1.),bx(g,vec2(0.,ly+.45),vec2(.006,.45),el));o=mix(o,vec4(lamp*3.2,1.),1.-smoothstep(.085,.085+el,length((g-vec2(0.,ly))*vec2(1.,1.25))));}
+    else if(ct<2.5){float cw=i==0?1.7:1.05,k=floor(q.x/cw+r1);vec2 g=vec2((fract(q.x/cw+r1)-.5)*cw,q.y-(i==0?0.:.22));
+      if(i==0){float n=floor(g.x/.05);float a=bx(g,vec2(0.,1.02),vec2(.6,.34),el);o=vec4(mix(goods(floor(n/4.)+k*7.+s,.45)*(.6+.5*H1(n)),vec3(.2),smoothstep(.02,.09,el)),a);o=mix(o,vec4(.12,.12,.12,1.),max(bx(g,vec2(0.,1.38),vec2(.66,.012),el),max(bx(g,vec2(.64,.7),vec2(.012,.7),el),bx(g,vec2(-.64,.7),vec2(.012,.7),el))));}
+      else if(H1(k+s)>.22){vec3 sk=mix(vec3(.62,.58,.53),vec3(.10),step(.6,r2)),c1=goods(k*3.+s,.45),c2=goods(k*5.+s+2.,.3)*.6;float dr=step(.55,H1(k*9.+s));
+        o=mix(o,vec4(sk,1.),max(cap(g,vec2(-.085,.06),vec2(-.075,.5),.05,el),cap(g,vec2(.085,.06),vec2(.075,.5),.05,el)));
+        float lg=dr>.5?bx(g,vec2(0.,.78),vec2(.17+.10*(1.-smoothstep(.45,1.1,g.y)),.33),el):max(cap(g,vec2(-.09,.12),vec2(-.075,.86),.075,el),cap(g,vec2(.09,.12),vec2(.075,.86),.075,el));o=mix(o,vec4(dr>.5?c1:c2,1.),lg);
+        o=mix(o,vec4(c1*.92,1.),max(cap(g,vec2(-.23,1.36),vec2(-.29,.92),.045,el),cap(g,vec2(.23,1.36),vec2(.29,.92),.045,el)));o=mix(o,vec4(c1,1.),max(cap(g,vec2(-.10,1.33),vec2(-.06,1.),.115,el),cap(g,vec2(.10,1.33),vec2(.06,1.),.115,el)));
+        o=mix(o,vec4(sk,1.),max(cap(g,vec2(0.,1.42),vec2(0.,1.56),.042,el),1.-smoothstep(-el,el,length((g-vec2(0.,1.66))*vec2(1.2,1.))-.105)));}
+      if(i==1)o=mix(o,vec4(.44,.42,.39,1.),step(q.y,.22));}
+    else if(ct<3.5){if(i==0){float a=bx(q,vec2(w*.5,.53),vec2(w*.32,.53),el);o=vec4(mix(tint*.7+.06,vec3(.55,.54,.52),step(1.,q.y)),a);float x=abs(q.x-w*.5)-w*.16;o=mix(o,vec4(.04,.045,.05,1.),bx(vec2(x,q.y),vec2(0.,1.24),vec2(.24,.15),el)*step(1.,w*.3));}}
+    float sh=1./(1.+z*z*.012);c=mix(c,o.rgb*sh,o.a);}
+  return c*mix(vec3(1.),lamp,.55);}`;
+
 export function storeMaterial(atlas, cols, rows) {
   const m = new THREE.MeshStandardMaterial({ roughness: .5 });
   m.onBeforeCompile = s => {
     glowU(s); s.uniforms.tAtlas = { value: atlas }; s.uniforms.night = U.night; s.uniforms.tLogo = LOGO.sheet; s.uniforms.logoS = LOGO.size;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 iA;attribute vec3 iC;varying vec3 vP;varying vec4 vA;varying vec3 vC;varying vec3 vWp;varying float vF;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvA=iA;vC=iC;vP=vec3((position.x+.5)*iA.y,position.y,position.z);vF=step(.5,normal.z);vWp=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vP;varying vec4 vA;varying vec3 vC;varying vec3 vWp;varying float vF;uniform sampler2D tAtlas;uniform float night;vec3 sE=vec3(0.);float sR=.55;
-${NOISE}${GLOW}${LOGOF}
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 iA;attribute vec3 iC;varying vec3 vP;varying vec4 vA;varying vec3 vC;varying vec3 vWp;varying float vF;varying vec3 vL;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvA=iA;vC=iC;vP=vec3((position.x+.5)*iA.y,position.y,position.z);vF=step(.5,normal.z);vWp=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz;{vec3 e=vWp-cameraPosition;mat3 q=mat3(instanceMatrix);vL=vec3(dot(e,normalize(q[0])),e.y,dot(e,normalize(q[2])));}');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vP;varying vec4 vA;varying vec3 vC;varying vec3 vWp;varying float vF;varying vec3 vL;uniform sampler2D tAtlas;uniform float night;vec3 sE=vec3(0.);float sR=.55;
+${NOISE}${GLOW}${LOGOF}${SHOP}
 
       float br(float p,float a,float b,float w){return smoothstep(a-w,a+w,p)-smoothstep(b-w,b+w,p);}`)
       .replace('#include <color_fragment>', `
-        float w=vA.y,slot=floor(vA.x+.5),kind=vA.z,sd=vA.w;vec2 f=max(fwidth(vP.xy),vec2(1e-4));
+        float w=vA.y,slot=floor(vA.x+.5),kind=vA.z,sq=floor(vA.w*256.+.5),ct=floor(sq/256.),sd=sq/256.-ct;vec2 f=max(fwidth(vP.xy),vec2(1e-4));
         vec3 frame=mix(vec3(.10,.10,.11),vC*.5,step(.5,sd));vec3 c=frame;
         float by=2.95,ty=3.75;
         if(kind>.5&&vP.y<by)discard;
@@ -248,9 +303,7 @@ ${NOISE}${GLOW}${LOGOF}
           float dg=br(vP.x,dx+.1,dx+dw-.1,f.x)*br(vP.y,.18,2.35,f.y);
           g=mix(g,dg,dr);
           float dep=vn(vec2(vP.x*1.7+sd*40.,vP.y*2.3));
-          float up=smoothstep(.3,2.7,vP.y),shelf=step(.72,fract(vP.y*1.9+sd*3.))*step(vP.y,1.9);vec3 inn=mix(vec3(.05,.045,.04),mix(vec3(.46,.37,.27),vC,.25),dep*dep*.75)*(.45+.55*up)*(1.-.45*shelf);
-          c=mix(frame,inn,g*vF);sR=mix(.5,.12,g);
-          sE+=mix(vec3(1.,.76,.47),vec3(.86,.93,1.),step(.7,sd))*g*vF*(.035+night*(.10+.5*up*(.4+.6*dep))*(1.-.6*shelf))*step(kind,.2);
+          c=frame;sR=mix(.5,.07,g);if(kind<.2&&g*vF>0.){vec3 inn=shopIn(vP.xy,normalize(vL),w,ct,sd,vC,max(f.x,f.y));float fr=1.-.6*pow(1.-abs(normalize(vL).z),3.);c=mix(frame,vec3(.012,.014,.015),g);sE+=inn*g*fr*(.17+.36*night);}
           if(kind>.2){float pp=step(.03,abs(fract(vP.x*.78+sd)-.5)*2.)*(.86+.14*dep);c=mix(frame,mix(vec3(.46,.36,.25),vec3(.62,.61,.58),step(.5,sd))*pp,g*vF);sR=mix(.5,.85,g);} // empty shop: paper over the glass
         } else if(vP.y<ty){
           c=vC;float e=br(vP.y,by+.04,ty-.04,f.y)*br(vP.x,.04,w-.04,f.x);c=mix(vC*.6,vC,e);
@@ -263,10 +316,10 @@ ${NOISE}${GLOW}${LOGOF}
             if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.){float cc=mod(slot,${cols}.),rr=floor(slot/${cols}.);
               float asp=(w-.24)/(ty-by-.12),cell=8.;vec2 t=q;t.x=(q.x-.5)*asp/cell+.5;
               if(t.x>.004&&t.x<.996){float a=textureLod(tAtlas,vec2((cc+t.x)/${cols}.,1.-(rr+1.-t.y)/${rows}.),clamp(log2(max(fwidth(t.x)*512.,1e-3)),0.,4.)).r;
-                vec3 tx=dot(vC,vec3(.35,.5,.15))>.42?vec3(.05,.05,.06):vec3(.97,.96,.92);c=mix(c,tx,a);sE+=(tx*a*.7+vC*.16)*night;}
+                vec3 tx=dot(vC,vec3(.35,.5,.15))>.42?vec3(.05,.05,.06):vec3(.97,.96,.92);c=mix(c,tx,a);sE+=(tx*.7-vC*.34)*a*night;}
               }
           }
-          sE+=vC*night*.12;
+          sE+=vC*night*(slot<-50.?.12:.34);
         } else c=vC*.55;
         diffuseColor.rgb=c;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=sR;')
